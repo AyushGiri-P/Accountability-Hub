@@ -11,7 +11,9 @@ export default function RegisterPage() {
     <Card>
       <CardTitle>Create your account</CardTitle>
       <CardDescription>
-        Set up a workspace for your institution and start tracking accountability.
+        Public sign-up creates an unprivileged student account. To join an
+        institution as faculty or student, use the one-time invitation token
+        provided by its owner or administrator.
       </CardDescription>
 
       <div className="mt-6">

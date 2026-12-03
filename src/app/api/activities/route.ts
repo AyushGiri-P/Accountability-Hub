@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { requireApiUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth/authorization";
 import { jsonError, jsonOk, parseJson, parseQuery } from "@/lib/api/http";
 import { createActivitySchema, providerSchema } from "@/lib/validations";
 import { listActivities, recordActivity } from "@/modules/activities";
@@ -25,9 +26,11 @@ export async function GET(request: Request): Promise<Response> {
 
 export async function POST(request: Request): Promise<Response> {
   try {
-    const user = await requireApiUser();
+    // Activity records are institution-wide, so only institution managers may
+    // ingest them. The institution is always the actor's own.
+    const actor = await requirePermission("institution:update");
     const input = await parseJson(request, createActivitySchema);
-    const activity = await recordActivity(user.institutionId, {
+    const activity = await recordActivity(actor.institutionId, {
       ...input,
       source: input.provider,
       externalId:

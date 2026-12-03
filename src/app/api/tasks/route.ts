@@ -8,9 +8,9 @@ import { createTask, listTasks } from "@/modules/tasks";
 
 export async function GET(request: Request): Promise<Response> {
   try {
-    const user = await requireApiUser();
+    await requireApiUser();
     const query = parseQuery(request, listTasksQuerySchema);
-    return jsonOk(await listTasks({ ...query, institutionId: user.institutionId }));
+    return jsonOk(await listTasks(query));
   } catch (error) {
     return jsonError(error);
   }

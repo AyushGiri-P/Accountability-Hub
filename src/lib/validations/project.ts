@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { dateStringSchema, projectStatusSchema, uuidSchema } from "./common";
+import {
+  dateStringSchema,
+  projectMemberRoleSchema,
+  projectStatusSchema,
+  uuidSchema,
+} from "./common";
 
 export const createProjectSchema = z.object({
   name: z.string().trim().min(2, "Project name is required.").max(120),
@@ -7,6 +12,8 @@ export const createProjectSchema = z.object({
   deadline: dateStringSchema,
   leaderId: uuidSchema.nullable().optional(),
   memberIds: z.array(uuidSchema).default([]),
+  // Accepted for backwards compatibility but ignored: the institution is always
+  // derived from the authenticated actor.
   institutionId: uuidSchema.nullable().optional(),
 });
 
@@ -20,7 +27,7 @@ export const updateProjectSchema = z.object({
 
 export const projectMemberSchema = z.object({
   memberId: uuidSchema,
-  role: z.enum(["Leader", "Member"]).default("Member"),
+  role: projectMemberRoleSchema.default("MEMBER"),
 });
 
 export type CreateProjectInput = z.infer<typeof createProjectSchema>;

@@ -39,6 +39,10 @@ yarn-error.log*
 /database/app.db-journal
 /database/app.db-wal
 /database/app.db-shm
+/database/test-rbac.db
+/database/test-rbac.db-journal
+/database/test-rbac.db-wal
+/database/test-rbac.db-shm
 
 # vercel
 .vercel

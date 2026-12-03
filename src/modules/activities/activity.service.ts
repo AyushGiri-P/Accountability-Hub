@@ -2,11 +2,13 @@ import "server-only";
 
 import { Prisma } from "@prisma/client";
 
+import { requirePermission } from "@/lib/auth/authorization";
 import { toActivityRecord, toPrismaProvider } from "@/lib/mappers";
 import { prisma } from "@/lib/prisma";
 import type { RawActivityInput } from "@/intelligence";
 import { normalizeActivity } from "@/intelligence";
 import type { ActivityRecord, IntegrationProvider } from "@/types";
+import { ForbiddenError } from "@/lib/utils/errors";
 
 export type ActivityFilters = {
   institutionId?: string | null;
@@ -16,9 +18,10 @@ export type ActivityFilters = {
 export async function listActivities(
   filters: ActivityFilters = {}
 ): Promise<ActivityRecord[]> {
+  const actor = await requirePermission("institution:read");
   const records = await prisma.activityRecord.findMany({
     where: {
-      institutionId: filters.institutionId ?? undefined,
+      institutionId: actor.institutionId ?? "no-institution",
       provider: filters.provider
         ? toPrismaProvider(filters.provider)
         : undefined,
@@ -37,6 +40,12 @@ export async function recordActivity(
   institutionId: string | null,
   raw: RawActivityInput & { provider: IntegrationProvider }
 ): Promise<ActivityRecord> {
+  const actor = await requirePermission("institution:update");
+  if (!actor.institutionId) {
+    throw new ForbiddenError("You must belong to an institution.");
+  }
+  void institutionId;
+
   const normalized = normalizeActivity(raw);
   const provider = toPrismaProvider(raw.provider);
 
@@ -54,7 +63,7 @@ export async function recordActivity(
     where: { provider_externalId: { provider, externalId: raw.externalId } },
     update: data,
     create: {
-      institutionId,
+      institutionId: actor.institutionId,
       provider,
       externalId: raw.externalId,
       ...data,

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { requireUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth/authorization";
 import {
   actionStateFromError,
   formDataToObject,
@@ -36,9 +36,9 @@ export async function createProjectAction(
   formData: FormData
 ): Promise<ActionState> {
   try {
-    const user = await requireUser();
+    await requirePermission("project:create");
     const input = createProjectSchema.parse(formDataToObject(formData));
-    await createProject({ ...input, institutionId: user.institutionId });
+    await createProject(input);
     revalidateProjects();
     return { status: "success", message: `Project “${input.name}” created.` };
   } catch (error) {
@@ -51,7 +51,7 @@ export async function updateProjectAction(
   formData: FormData
 ): Promise<ActionState> {
   try {
-    await requireUser();
+    await requirePermission("project:update");
     const { id } = idParamSchema.parse({ id: formData.get("id") });
     const object = formDataToObject(formData);
     delete object.id;
@@ -66,7 +66,7 @@ export async function updateProjectAction(
 }
 
 export async function deleteProjectAction(formData: FormData): Promise<void> {
-  await requireUser();
+  await requirePermission("project:delete");
   const { id } = idParamSchema.parse({ id: formData.get("id") });
   await deleteProject(id);
   revalidateProjects();
@@ -78,7 +78,7 @@ export async function addProjectMemberAction(
   formData: FormData
 ): Promise<ActionState> {
   try {
-    await requireUser();
+    await requirePermission("project:manage_members");
     const { id } = idParamSchema.parse({ id: formData.get("id") });
     const member = projectMemberSchema.parse({
       memberId: formData.get("memberId"),
@@ -95,7 +95,7 @@ export async function addProjectMemberAction(
 export async function removeProjectMemberAction(
   formData: FormData
 ): Promise<void> {
-  await requireUser();
+  await requirePermission("project:manage_members");
   const { id } = idParamSchema.parse({ id: formData.get("id") });
   const memberId = uuidSchema.parse(formData.get("memberId"));
   await removeProjectMember(id, memberId);

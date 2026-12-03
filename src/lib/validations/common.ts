@@ -2,7 +2,8 @@ import { z } from "zod";
 
 import {
   EVIDENCE_TYPES,
-  MEMBER_ROLES,
+  INSTITUTION_ROLES,
+  PROJECT_MEMBER_ROLES,
   PROJECT_STATUSES,
   TASK_PRIORITIES,
 } from "@/types/enums";
@@ -28,7 +29,10 @@ export const idParamSchema = z.object({ id: uuidSchema });
 // Values that the UI and the database agree on can reuse the stored constants.
 export const taskPrioritySchema = z.enum(TASK_PRIORITIES);
 export const projectStatusSchema = z.enum(PROJECT_STATUSES);
-export const memberRoleSchema = z.enum(MEMBER_ROLES);
+export const institutionRoleSchema = z.enum(INSTITUTION_ROLES);
+/** @deprecated Prefer {@link institutionRoleSchema}. Kept for existing imports. */
+export const memberRoleSchema = institutionRoleSchema;
+export const projectMemberRoleSchema = z.enum(PROJECT_MEMBER_ROLES);
 export const evidenceTypeSchema = z.enum(EVIDENCE_TYPES);
 
 // Values whose UI labels differ from the stored strings are validated in their

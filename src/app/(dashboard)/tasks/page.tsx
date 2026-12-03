@@ -11,6 +11,7 @@ import {
 } from "@/components/shared";
 import { TaskForm, TaskList } from "@/components/tasks";
 import { requireUser } from "@/lib/auth";
+import { hasPermission } from "@/lib/auth/permissions";
 import { listProjects } from "@/modules/projects";
 import { listStudents } from "@/modules/students";
 import { createTaskAction, listTasks } from "@/modules/tasks";
@@ -36,16 +37,22 @@ async function TasksContent() {
   await connection();
   const user = await requireUser();
 
+  const canCreateTask = hasPermission(user.role, "task:create");
+  const canManageTasks = hasPermission(user.role, "task:update");
+  const canUpdateOwnStatus = hasPermission(user.role, "task:update_own_status");
+
   const [projects, members, tasks] = await Promise.all([
-    listProjects(user.institutionId),
-    listStudents(user.institutionId),
-    listTasks({ institutionId: user.institutionId }),
+    listProjects(),
+    listStudents(),
+    listTasks(),
   ]);
+
+  const assignableMembers = members.filter((member) => member.role === "STUDENT");
 
   if (projects.length === 0) {
     return (
       <EmptyState
-        title="Create a project first"
+        title={canCreateTask ? "Create a project first" : "No projects yet"}
         description="Tasks always belong to a project. Start one to unlock the task board."
       >
         <Link
@@ -60,19 +67,28 @@ async function TasksContent() {
 
   return (
     <>
-      <ExpandableForm
-        title="Create a task"
-        description="Assign it to a project member and give it an effort value."
-        triggerLabel="New task"
-      >
-        <TaskForm
-          action={createTaskAction}
-          projects={projects}
-          members={members}
-        />
-      </ExpandableForm>
+      {canCreateTask ? (
+        <ExpandableForm
+          title="Create a task"
+          description="Assign it to a project member and give it an effort value."
+          triggerLabel="New task"
+        >
+          <TaskForm
+            action={createTaskAction}
+            projects={projects}
+            members={assignableMembers}
+          />
+        </ExpandableForm>
+      ) : null}
 
-      <TaskList tasks={tasks} projects={projects} members={members} />
+      <TaskList
+        tasks={tasks}
+        projects={projects}
+        members={members}
+        canManageTasks={canManageTasks}
+        canUpdateOwnStatus={canUpdateOwnStatus}
+        currentUserId={user.id}
+      />
     </>
   );
 }

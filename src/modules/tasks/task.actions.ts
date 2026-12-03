@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth/authorization";
 import {
   actionStateFromError,
   formDataToObject,
@@ -41,7 +41,7 @@ export async function createTaskAction(
   formData: FormData
 ): Promise<ActionState> {
   try {
-    await requireUser();
+    await requirePermission("task:create");
     const input = createTaskSchema.parse(formDataToObject(formData));
     await createTask(input);
     revalidateTasks(input.projectId);
@@ -56,7 +56,7 @@ export async function updateTaskAction(
   formData: FormData
 ): Promise<ActionState> {
   try {
-    await requireUser();
+    await requirePermission("task:update");
     const { id } = idParamSchema.parse({ id: formData.get("id") });
     const object = formDataToObject(formData);
     delete object.id;
@@ -75,7 +75,6 @@ export async function updateTaskStatusAction(
   formData: FormData
 ): Promise<ActionState> {
   try {
-    await requireUser();
     const input = statusInputSchema.parse({
       id: formData.get("id"),
       status: formData.get("status"),
@@ -93,7 +92,6 @@ export async function updateTaskStatusAction(
  * controls that submit without a previous state.
  */
 export async function setTaskStatusAction(formData: FormData): Promise<void> {
-  await requireUser();
   const input = statusInputSchema.parse({
     id: formData.get("id"),
     status: formData.get("status"),
@@ -103,7 +101,7 @@ export async function setTaskStatusAction(formData: FormData): Promise<void> {
 }
 
 export async function deleteTaskAction(formData: FormData): Promise<void> {
-  await requireUser();
+  await requirePermission("task:delete");
   const { id } = idParamSchema.parse({ id: formData.get("id") });
   await deleteTask(id);
   revalidateTasks();

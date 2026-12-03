@@ -9,6 +9,7 @@ import {
   PageHeader,
 } from "@/components/shared";
 import { requireUser } from "@/lib/auth";
+import { hasPermission } from "@/lib/auth/permissions";
 import { createProjectAction, listProjects } from "@/modules/projects";
 import { listStudents } from "@/modules/students";
 
@@ -32,25 +33,32 @@ export default function ProjectsPage() {
 async function ProjectsContent() {
   await connection();
   const user = await requireUser();
+  const canCreateProject = hasPermission(user.role, "project:create");
 
   const [projects, members] = await Promise.all([
-    listProjects(user.institutionId),
-    listStudents(user.institutionId),
+    listProjects(),
+    listStudents(),
   ]);
+
+  const assignableMembers = members.filter(
+    (member) => member.role === "STUDENT" || member.role === "FACULTY"
+  );
 
   return (
     <>
-      <ExpandableForm
-        title="Start a new project"
-        description="Set a deadline and choose the students who will take part."
-        triggerLabel="New project"
-      >
-        <ProjectForm
-          action={createProjectAction}
-          members={members}
-          submitLabel="Create project"
-        />
-      </ExpandableForm>
+      {canCreateProject ? (
+        <ExpandableForm
+          title="Start a new project"
+          description="Set a deadline and choose the students who will take part."
+          triggerLabel="New project"
+        >
+          <ProjectForm
+            action={createProjectAction}
+            members={assignableMembers}
+            submitLabel="Create project"
+          />
+        </ExpandableForm>
+      ) : null}
 
       <ProjectList projects={projects} members={members} />
     </>

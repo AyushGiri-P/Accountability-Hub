@@ -1,11 +1,12 @@
 import { z } from "zod";
-import { uuidSchema } from "./common";
 
 export const registerSchema = z.object({
   name: z.string().trim().min(2, "Enter your full name.").max(120),
   email: z.string().trim().toLowerCase().email("Enter a valid email address."),
   password: z.string().min(8, "Password must be at least 8 characters.").max(200),
-  institutionName: z.string().trim().min(2).max(120).optional(),
+  // Optional one-time invitation token. Role and institution are derived from
+  // the validated invitation record, never from the form.
+  invitationToken: z.string().trim().min(16).max(200).optional(),
 });
 
 export const loginSchema = z.object({
@@ -15,7 +16,6 @@ export const loginSchema = z.object({
 
 export const updateProfileSchema = z.object({
   name: z.string().trim().min(2).max(120).optional(),
-  institutionId: uuidSchema.nullable().optional(),
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;

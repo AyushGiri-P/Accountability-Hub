@@ -10,7 +10,10 @@ import {
 } from "@/components/dashboard";
 import { LoadingPanel, PageHeader } from "@/components/shared";
 import { requireUser } from "@/lib/auth";
-import { getDashboardAnalytics, getFairnessReports } from "@/modules/analytics";
+import {
+  getDashboardAnalyticsForCurrentUser,
+  getFairnessReportsForCurrentUser,
+} from "@/modules/analytics";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -31,11 +34,11 @@ export default function DashboardPage() {
 
 async function DashboardContent() {
   await connection();
-  const user = await requireUser();
+  await requireUser();
 
   const [analytics, reports] = await Promise.all([
-    getDashboardAnalytics(user.id, user.institutionId),
-    getFairnessReports(user.institutionId),
+    getDashboardAnalyticsForCurrentUser(),
+    getFairnessReportsForCurrentUser(),
   ]);
 
   return (

@@ -14,14 +14,21 @@ export type Institution = {
   updatedAt: string;
 };
 
-export type MemberRole = "Owner" | "Admin" | "Member";
+/**
+ * Institution-level role. See `INSTITUTION_ROLES` in `src/types/enums.ts`.
+ */
+export type InstitutionRole = "OWNER" | "ADMIN" | "FACULTY" | "STUDENT";
+
+/** Backwards-compatible alias for {@link InstitutionRole}. */
+export type MemberRole = InstitutionRole;
 
 export type Member = {
   id: string;
   name: string;
   email: string;
-  role: MemberRole;
+  role: InstitutionRole;
   institutionId: string | null;
+  isActive: boolean;
   createdAt: string;
 };
 
@@ -32,13 +39,18 @@ export type Project = {
   name: string;
   description: string;
   leaderId: string | null;
+  createdById: string | null;
   memberIds: string[];
   deadline: string;
   status: ProjectStatus;
   createdAt: string;
 };
 
-export type ProjectMemberRole = "Leader" | "Member";
+/**
+ * Project-level role. Deliberately separate from {@link InstitutionRole}:
+ * a project leader is not an institution administrator.
+ */
+export type ProjectMemberRole = "PROJECT_LEAD" | "FACULTY" | "MEMBER";
 
 export type ProjectMember = {
   projectId: string;
@@ -116,5 +128,39 @@ export type ActivityRecord = {
   url: string | null;
   authorLogin: string | null;
   occurredAt: string;
+  createdAt: string;
+};
+
+/** Roles that can be granted through an invitation. */
+export type InvitableRole = "FACULTY" | "STUDENT";
+
+export type Invitation = {
+  id: string;
+  email: string;
+  institutionId: string;
+  role: InvitableRole;
+  expiresAt: string;
+  usedAt: string | null;
+  createdById: string | null;
+  createdAt: string;
+};
+
+/**
+ * Result of creating an invitation. The raw `token` is only ever returned here;
+ * the database stores just its hash.
+ */
+export type CreatedInvitation = {
+  invitation: Invitation;
+  token: string;
+};
+
+export type AuditLogEntry = {
+  id: string;
+  actorId: string | null;
+  institutionId: string | null;
+  action: string;
+  resourceType: string;
+  resourceId: string | null;
+  metadata: Record<string, unknown> | null;
   createdAt: string;
 };

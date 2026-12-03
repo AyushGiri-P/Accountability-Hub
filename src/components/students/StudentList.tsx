@@ -8,28 +8,38 @@ import {
   deleteStudentAction,
   updateStudentAction,
 } from "@/modules/students/student.actions";
-import type { Member, MemberRole } from "@/types";
+import type { InstitutionRole, Member } from "@/types";
 
 import { StudentForm } from "./StudentForm";
 
-const ROLE_TONE: Record<MemberRole, "red" | "blue" | "neutral"> = {
-  Owner: "red",
-  Admin: "blue",
-  Member: "neutral",
+const ROLE_TONE: Record<InstitutionRole, "red" | "blue" | "amber" | "neutral"> = {
+  OWNER: "red",
+  ADMIN: "blue",
+  FACULTY: "amber",
+  STUDENT: "neutral",
 };
 
 export type StudentListProps = {
   students: Member[];
   currentUserId: string;
+  actorRole: InstitutionRole;
+  canUpdate: boolean;
+  canDelete: boolean;
 };
 
-/** Directory of workspace members with inline edit and removal. */
-export function StudentList({ students, currentUserId }: StudentListProps) {
+/** Directory of institution members with permission-gated edit/removal. */
+export function StudentList({
+  students,
+  currentUserId,
+  actorRole,
+  canUpdate,
+  canDelete,
+}: StudentListProps) {
   if (students.length === 0) {
     return (
       <EmptyState
         icon={Users}
-        title="No students yet"
+        title="No users yet"
         description="Add the people who will collaborate on projects and submit contributions."
       />
     );
@@ -58,33 +68,38 @@ export function StudentList({ students, currentUserId }: StudentListProps) {
                 </p>
               </div>
             </div>
-            <Badge tone={ROLE_TONE[student.role]}>{student.role}</Badge>
+            <div className="flex flex-col items-end gap-1">
+              <Badge tone={ROLE_TONE[student.role]}>{student.role}</Badge>
+              {student.isActive ? null : <Badge tone="red">Deactivated</Badge>}
+            </div>
           </div>
 
           <p className="text-xs text-slate-400">
             Joined {formatDate(student.createdAt)}
           </p>
 
-          <details>
-            <summary className="cursor-pointer text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white">
-              Edit student
-            </summary>
-            <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
-              <StudentForm action={updateStudentAction} student={student} />
-              {student.id === currentUserId ? (
-                <p className="mt-3 text-xs text-slate-400">
-                  You cannot delete the account currently signed in.
-                </p>
-              ) : (
-                <form action={deleteStudentAction} className="mt-3">
-                  <input type="hidden" name="id" value={student.id} />
-                  <SubmitButton variant="danger" className="w-full py-1.5 text-xs">
-                    Remove student
-                  </SubmitButton>
-                </form>
-              )}
-            </div>
-          </details>
+          {canUpdate ? (
+            <details>
+              <summary className="cursor-pointer text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white">
+                Edit user
+              </summary>
+              <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+                <StudentForm
+                  action={updateStudentAction}
+                  student={student}
+                  actorRole={actorRole}
+                />
+                {canDelete && student.id !== currentUserId ? (
+                  <form action={deleteStudentAction} className="mt-3">
+                    <input type="hidden" name="id" value={student.id} />
+                    <SubmitButton variant="danger" className="w-full py-1.5 text-xs">
+                      Remove user
+                    </SubmitButton>
+                  </form>
+                ) : null}
+              </div>
+            </details>
+          ) : null}
         </Card>
       ))}
     </div>

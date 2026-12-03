@@ -2,8 +2,7 @@ import "server-only";
 
 export { calculateProjectFairness } from "./fairness";
 export {
-  getDashboardAnalytics,
-  getFairnessReports,
-  loadWorkspaceData,
+  getDashboardAnalyticsForCurrentUser,
+  getFairnessReportsForCurrentUser,
   type WorkspaceData,
 } from "./analytics.service";

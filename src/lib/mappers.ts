@@ -1,8 +1,10 @@
 import type {
   ActivityRecord as PrismaActivity,
+  AuditLog as PrismaAuditLog,
   ConnectedAccount as PrismaConnectedAccount,
   Contribution as PrismaContribution,
   Institution as PrismaInstitution,
+  Invitation as PrismaInvitation,
   Project as PrismaProject,
   ProjectMember as PrismaProjectMember,
   Task as PrismaTask,
@@ -15,13 +17,17 @@ import type {
 import type {
   ActivityRecord,
   ActivitySource,
+  AuditLogEntry,
   ConnectedAccount,
   Contribution,
   EvidenceType,
   Institution,
+  InstitutionRole,
+  Invitation,
+  InvitableRole,
   Member,
-  MemberRole,
   Project,
+  ProjectMemberRole,
   ProjectStatus,
   ReviewStatus,
   Task,
@@ -31,7 +37,8 @@ import type {
 } from "@/types/domain";
 import type {
   EvidenceTypeValue,
-  MemberRoleValue,
+  InstitutionRoleValue,
+  ProjectMemberRoleValue,
   ProjectStatusValue,
   ProviderValue,
   ReviewStatusValue,
@@ -47,7 +54,17 @@ import type {
  */
 
 // Values where the stored string already equals the label.
-const MEMBER_ROLES: readonly MemberRoleValue[] = ["Owner", "Admin", "Member"];
+const INSTITUTION_ROLES: readonly InstitutionRoleValue[] = [
+  "OWNER",
+  "ADMIN",
+  "FACULTY",
+  "STUDENT",
+];
+const PROJECT_MEMBER_ROLES: readonly ProjectMemberRoleValue[] = [
+  "PROJECT_LEAD",
+  "FACULTY",
+  "MEMBER",
+];
 const PROJECT_STATUSES: readonly ProjectStatusValue[] = [
   "Active",
   "Completed",
@@ -65,8 +82,17 @@ function match<T extends string>(values: readonly T[], value: string, fallback: 
   return (values as readonly string[]).includes(value) ? (value as T) : fallback;
 }
 
-export function toMemberRole(role: string): MemberRole {
-  return match(MEMBER_ROLES, role, "Member");
+export function toInstitutionRole(role: string): InstitutionRole {
+  return match(INSTITUTION_ROLES, role, "STUDENT");
+}
+
+/** @deprecated Prefer {@link toInstitutionRole}. */
+export function toMemberRole(role: string): InstitutionRole {
+  return toInstitutionRole(role);
+}
+
+export function toProjectMemberRole(role: string): ProjectMemberRole {
+  return match(PROJECT_MEMBER_ROLES, role, "MEMBER");
 }
 
 export function toProjectStatus(status: string): ProjectStatus {
@@ -160,6 +186,7 @@ export function toMember(record: PrismaUser): Member {
     email: record.email,
     role: toMemberRole(record.role),
     institutionId: record.institutionId,
+    isActive: record.isActive,
     createdAt: record.createdAt.toISOString(),
   };
 }
@@ -174,6 +201,7 @@ export function toProject(record: ProjectWithMembers): Project {
     name: record.name,
     description: record.description,
     leaderId: record.leaderId,
+    createdById: record.createdById,
     memberIds: record.members.map((member) => member.userId),
     deadline: record.deadline.toISOString(),
     status: toProjectStatus(record.status),
@@ -256,6 +284,35 @@ export function toActivityRecord(record: PrismaActivity): ActivityRecord {
     url: record.url,
     authorLogin: record.authorLogin,
     occurredAt: record.occurredAt.toISOString(),
+    createdAt: record.createdAt.toISOString(),
+  };
+}
+
+export function toInvitation(record: PrismaInvitation): Invitation {
+  return {
+    id: record.id,
+    email: record.email,
+    institutionId: record.institutionId,
+    role: match<InvitableRole>(["FACULTY", "STUDENT"], record.role, "STUDENT"),
+    expiresAt: record.expiresAt.toISOString(),
+    usedAt: record.usedAt ? record.usedAt.toISOString() : null,
+    createdById: record.createdById,
+    createdAt: record.createdAt.toISOString(),
+  };
+}
+
+export function toAuditLogEntry(record: PrismaAuditLog): AuditLogEntry {
+  return {
+    id: record.id,
+    actorId: record.actorId,
+    institutionId: record.institutionId,
+    action: record.action,
+    resourceType: record.resourceType,
+    resourceId: record.resourceId,
+    metadata:
+      record.metadata && typeof record.metadata === "object"
+        ? (record.metadata as Record<string, unknown>)
+        : null,
     createdAt: record.createdAt.toISOString(),
   };
 }

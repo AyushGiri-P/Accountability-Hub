@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { requireUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth/authorization";
 import {
   actionStateFromError,
   formDataToObject,
@@ -27,12 +27,9 @@ export async function createStudentAction(
   formData: FormData
 ): Promise<ActionState> {
   try {
-    const user = await requireUser();
+    await requirePermission("student:create");
     const input = createStudentSchema.parse(formDataToObject(formData));
-    await createStudent({
-      ...input,
-      institutionId: input.institutionId ?? user.institutionId,
-    });
+    await createStudent(input);
     revalidateStudents();
     return { status: "success", message: `${input.name} added.` };
   } catch (error) {
@@ -45,10 +42,11 @@ export async function updateStudentAction(
   formData: FormData
 ): Promise<ActionState> {
   try {
-    await requireUser();
+    await requirePermission("student:update");
     const { id } = idParamSchema.parse({ id: formData.get("id") });
     const object = formDataToObject(formData);
     delete object.id;
+    delete object.institutionId;
     const input = updateStudentSchema.parse(object);
     await updateStudent(id, input);
     revalidateStudents();
@@ -59,7 +57,7 @@ export async function updateStudentAction(
 }
 
 export async function deleteStudentAction(formData: FormData): Promise<void> {
-  await requireUser();
+  await requirePermission("student:delete");
   const { id } = idParamSchema.parse({ id: formData.get("id") });
   await deleteStudent(id);
   revalidateStudents();

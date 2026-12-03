@@ -8,7 +8,7 @@ import { cache } from "react";
 import { env } from "@/lib/utils/env";
 import { signToken, verifyToken } from "@/lib/utils/crypto";
 import { UnauthorizedError } from "@/lib/utils/errors";
-import { getMemberById } from "@/modules/auth/auth.service";
+import { getMemberById } from "@/modules/auth/auth.repository";
 import type { Member } from "@/types/domain";
 
 import { SESSION_COOKIE } from "./cookie";

@@ -14,6 +14,7 @@ import {
   PageHeader,
 } from "@/components/shared";
 import { requireUser } from "@/lib/auth";
+import { hasPermission } from "@/lib/auth/permissions";
 import {
   createContributionAction,
   listContributions,
@@ -42,19 +43,20 @@ export default function ContributionsPage() {
 async function ContributionsContent() {
   await connection();
   const user = await requireUser();
+  const canReview = hasPermission(user.role, "contribution:review");
 
   const [projects, members, tasks, contributions] = await Promise.all([
-    listProjects(user.institutionId),
-    listStudents(user.institutionId),
-    listTasks({ institutionId: user.institutionId }),
-    listContributions({ institutionId: user.institutionId }),
+    listProjects(),
+    listStudents(),
+    listTasks(),
+    listContributions(),
   ]);
 
   if (tasks.length === 0) {
     return (
       <EmptyState
-        title="Create a task first"
-        description="Contributions are linked to tasks so effort can be verified fairly."
+        title="No tasks available"
+        description="Contributions are linked to tasks. Ask a project manager to assign you one."
       >
         <Link
           href="/tasks"
@@ -76,9 +78,9 @@ async function ContributionsContent() {
         <ContributionForm
           action={createContributionAction}
           tasks={tasks}
-          members={members}
           projects={projects}
           defaultMemberId={user.id}
+          currentUserName={user.name}
         />
       </ExpandableForm>
 
@@ -88,6 +90,7 @@ async function ContributionsContent() {
         members={members}
         projects={projects}
         currentUserId={user.id}
+        canReview={canReview}
       />
     </>
   );

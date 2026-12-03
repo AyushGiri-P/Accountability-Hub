@@ -26,6 +26,7 @@ export async function PATCH(
     await requireApiUser();
     const { id } = idParamSchema.parse(await context.params);
     const input = await parseJson(request, updateStudentSchema);
+    delete (input as { institutionId?: unknown }).institutionId;
     return jsonOk(await updateStudent(id, input));
   } catch (error) {
     return jsonError(error);

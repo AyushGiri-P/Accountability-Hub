@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { requireUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth/authorization";
 import {
   actionStateFromError,
   formDataToObject,
@@ -26,22 +26,24 @@ export async function createContributionAction(
   formData: FormData
 ): Promise<ActionState> {
   try {
-    const user = await requireUser();
+    const user = await requirePermission("contribution:create");
     const object = formDataToObject(formData);
     const evidenceUrl =
       typeof object.evidenceUrl === "string" ? object.evidenceUrl : undefined;
 
     const input = createContributionSchema.parse({
       taskId: object.taskId,
-      memberId: object.memberId ?? user.id,
+      // Always the signed-in user. A client-supplied memberId is ignored.
+      memberId: user.id,
       description: object.description,
       evidence: evidenceUrl ? [{ type: "Link", url: evidenceUrl }] : [],
     });
 
-    await createContribution(input);
+    const contribution = await createContribution(input);
     revalidatePath("/dashboard");
     revalidatePath("/contributions");
     revalidatePath("/analytics");
+    revalidatePath(`/projects/${contribution.projectId}`);
     return { status: "success", message: "Contribution submitted for review." };
   } catch (error) {
     return actionStateFromError(error);
@@ -53,7 +55,7 @@ export async function addEvidenceAction(
   formData: FormData
 ): Promise<ActionState> {
   try {
-    await requireUser();
+    await requirePermission("contribution:create");
     const { id } = idParamSchema.parse({ id: formData.get("id") });
     const input = evidenceSchema.parse({
       type: formData.get("type") ?? undefined,
@@ -73,11 +75,10 @@ export async function reviewContributionAction(
   formData: FormData
 ): Promise<ActionState> {
   try {
-    const user = await requireUser();
+    await requirePermission("contribution:review");
     const { id } = idParamSchema.parse({ id: formData.get("id") });
     const input = reviewContributionSchema.parse({
       reviewStatus: formData.get("reviewStatus"),
-      reviewedBy: user.id,
     });
     await reviewContribution(id, input);
     revalidatePath("/contributions");

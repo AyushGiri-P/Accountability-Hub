@@ -7,7 +7,6 @@ import { Field, Input, Select, Textarea } from "@/components/ui";
 import {
   idleActionState,
   type ActionState,
-  type Member,
   type Project,
   type Task,
 } from "@/types";
@@ -15,9 +14,10 @@ import {
 export type ContributionFormProps = {
   action: (state: ActionState, formData: FormData) => Promise<ActionState>;
   tasks: Task[];
-  members: Member[];
   projects: Project[];
+  /** The authenticated user. Contributions are always attributed to them. */
   defaultMemberId?: string;
+  currentUserName?: string;
   defaultTaskId?: string;
 };
 
@@ -25,9 +25,9 @@ export type ContributionFormProps = {
 export function ContributionForm({
   action,
   tasks,
-  members,
   projects,
   defaultMemberId,
+  currentUserName,
   defaultTaskId,
 }: ContributionFormProps) {
   const [state, formAction] = useActionState<ActionState, FormData>(
@@ -38,6 +38,16 @@ export function ContributionForm({
 
   return (
     <form action={formAction} className="space-y-4">
+      {defaultMemberId ? (
+        <input type="hidden" name="memberId" value={defaultMemberId} />
+      ) : null}
+
+      <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:bg-slate-900 dark:text-slate-300">
+        Contributing as{" "}
+        <span className="font-semibold">{currentUserName ?? "your account"}</span>
+        . Work is always recorded against the signed-in user.
+      </p>
+
       <Field label="Task" htmlFor="contribution-task" error={errorFor("taskId")}>
         <Select
           id="contribution-task"
@@ -57,24 +67,6 @@ export function ContributionForm({
               </option>
             );
           })}
-        </Select>
-      </Field>
-
-      <Field label="Member" htmlFor="contribution-member" error={errorFor("memberId")}>
-        <Select
-          id="contribution-member"
-          name="memberId"
-          defaultValue={defaultMemberId ?? ""}
-          required
-        >
-          <option value="" disabled>
-            Select the contributing member
-          </option>
-          {members.map((member) => (
-            <option key={member.id} value={member.id}>
-              {member.name}
-            </option>
-          ))}
         </Select>
       </Field>
 

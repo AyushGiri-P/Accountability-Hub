@@ -11,14 +11,40 @@
  * `src/lib/mappers.ts`; see `src/types/domain.ts` for the UI-facing unions.
  */
 
-export const MEMBER_ROLES = ["Owner", "Admin", "Member"] as const;
-export type MemberRoleValue = (typeof MEMBER_ROLES)[number];
+/**
+ * Institution-level roles (stored on `User.role`).
+ *
+ * - OWNER: full control of the institution.
+ * - ADMIN: manages users, projects and tasks except ownership.
+ * - FACULTY: creates and manages the projects they own or are assigned to.
+ * - STUDENT: submits work and updates their own assigned tasks.
+ */
+export const INSTITUTION_ROLES = ["OWNER", "ADMIN", "FACULTY", "STUDENT"] as const;
+export type InstitutionRoleValue = (typeof INSTITUTION_ROLES)[number];
+
+/**
+ * Backwards-compatible alias. The `User.role` column used to be called
+ * "member role"; it now stores an {@link InstitutionRoleValue}.
+ */
+export const MEMBER_ROLES = INSTITUTION_ROLES;
+export type MemberRoleValue = InstitutionRoleValue;
+
+/**
+ * Project-level membership roles (stored on `ProjectMember.role`).
+ *
+ * These are intentionally a separate dimension from institution roles:
+ * a STUDENT may be a PROJECT_LEAD, and a FACULTY member is a project
+ * supervisor rather than an institution administrator.
+ */
+export const PROJECT_MEMBER_ROLES = [
+  "PROJECT_LEAD",
+  "FACULTY",
+  "MEMBER",
+] as const;
+export type ProjectMemberRoleValue = (typeof PROJECT_MEMBER_ROLES)[number];
 
 export const PROJECT_STATUSES = ["Active", "Completed", "Archived"] as const;
 export type ProjectStatusValue = (typeof PROJECT_STATUSES)[number];
-
-export const PROJECT_MEMBER_ROLES = ["Leader", "Member"] as const;
-export type ProjectMemberRoleValue = (typeof PROJECT_MEMBER_ROLES)[number];
 
 export const TASK_PRIORITIES = ["Low", "Medium", "High"] as const;
 export type TaskPriorityValue = (typeof TASK_PRIORITIES)[number];

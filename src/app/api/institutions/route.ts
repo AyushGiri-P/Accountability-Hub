@@ -12,6 +12,10 @@ export async function GET(): Promise<Response> {
   }
 }
 
+/**
+ * Institutions are created by the one-time bootstrap command, never through a
+ * public or session-authenticated endpoint.
+ */
 export async function POST(request: Request): Promise<Response> {
   try {
     await requireApiUser();

@@ -30,10 +30,22 @@ export type TaskListProps = {
   tasks: Task[];
   projects: Project[];
   members: Member[];
+  /** True for OWNER/ADMIN/authorized FACULTY. */
+  canManageTasks: boolean;
+  /** True when the role may move tasks (managers/faculty or assigned students). */
+  canUpdateOwnStatus: boolean;
+  currentUserId: string;
 };
 
 /** Kanban-style task board driven entirely by server-rendered data. */
-export function TaskList({ tasks, projects, members }: TaskListProps) {
+export function TaskList({
+  tasks,
+  projects,
+  members,
+  canManageTasks,
+  canUpdateOwnStatus,
+  currentUserId,
+}: TaskListProps) {
   if (tasks.length === 0) {
     return (
       <EmptyState
@@ -103,34 +115,39 @@ export function TaskList({ tasks, projects, members }: TaskListProps) {
                       <span>{task.effortPoints} pts</span>
                     </div>
 
-                    <TaskStatusControl
-                      taskId={task.id}
-                      status={task.status}
-                      action={setTaskStatusAction}
-                    />
+                    {canManageTasks ||
+                    (canUpdateOwnStatus && task.assignedTo === currentUserId) ? (
+                      <TaskStatusControl
+                        taskId={task.id}
+                        status={task.status}
+                        action={setTaskStatusAction}
+                      />
+                    ) : null}
 
-                    <details className="group">
-                      <summary className="cursor-pointer text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white">
-                        Edit task
-                      </summary>
-                      <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
-                        <TaskForm
-                          action={updateTaskAction}
-                          projects={projects}
-                          members={members}
-                          task={task}
-                        />
-                        <form action={deleteTaskAction} className="mt-3">
-                          <input type="hidden" name="id" value={task.id} />
-                          <SubmitButton
-                            variant="danger"
-                            className="w-full py-1.5 text-xs"
-                          >
-                            Delete task
-                          </SubmitButton>
-                        </form>
-                      </div>
-                    </details>
+                    {canManageTasks ? (
+                      <details className="group">
+                        <summary className="cursor-pointer text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white">
+                          Edit task
+                        </summary>
+                        <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+                          <TaskForm
+                            action={updateTaskAction}
+                            projects={projects}
+                            members={members}
+                            task={task}
+                          />
+                          <form action={deleteTaskAction} className="mt-3">
+                            <input type="hidden" name="id" value={task.id} />
+                            <SubmitButton
+                              variant="danger"
+                              className="w-full py-1.5 text-xs"
+                            >
+                              Delete task
+                            </SubmitButton>
+                          </form>
+                        </div>
+                      </details>
+                    ) : null}
                   </Card>
                 );
               })

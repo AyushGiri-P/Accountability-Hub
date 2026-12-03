@@ -98,9 +98,10 @@ export function MemberManager({
             </Field>
 
             <Field label="Project role" error={errorFor("role")}>
-              <Select name="role" defaultValue="Member">
-                <option value="Member">Member</option>
-                <option value="Leader">Leader</option>
+              <Select name="role" defaultValue="MEMBER">
+                <option value="MEMBER">Member</option>
+                <option value="PROJECT_LEAD">Project lead</option>
+                <option value="FACULTY">Faculty supervisor</option>
               </Select>
             </Field>
           </div>

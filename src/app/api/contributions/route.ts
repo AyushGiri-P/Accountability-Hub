@@ -8,11 +8,9 @@ import { createContribution, listContributions } from "@/modules/contributions";
 
 export async function GET(request: Request): Promise<Response> {
   try {
-    const user = await requireApiUser();
+    await requireApiUser();
     const query = parseQuery(request, listContributionsQuerySchema);
-    return jsonOk(
-      await listContributions({ ...query, institutionId: user.institutionId })
-    );
+    return jsonOk(await listContributions(query));
   } catch (error) {
     return jsonError(error);
   }
@@ -22,9 +20,11 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const user = await requireApiUser();
     const input = await parseJson(request, createContributionSchema);
+    // The service also forces memberId to the session user; this keeps the
+    // boundary explicit and never trusts a client-supplied memberId.
     const contribution = await createContribution({
       ...input,
-      memberId: input.memberId ?? user.id,
+      memberId: user.id,
     });
     return jsonOk(contribution, 201);
   } catch (error) {

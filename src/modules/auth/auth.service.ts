@@ -4,29 +4,27 @@ import { toMember } from "@/lib/mappers";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, verifyPassword } from "@/lib/utils/crypto";
 import { ConflictError, UnauthorizedError } from "@/lib/utils/errors";
-import { slugify } from "@/lib/utils/strings";
 import type { LoginInput, RegisterInput } from "@/lib/validations";
 import type { Member } from "@/types/domain";
 
-async function institutionSlug(name: string): Promise<string> {
-  const base = slugify(name) || "institution";
-  let candidate = base;
-  let counter = 1;
-  for (;;) {
-    const existing = await prisma.institution.findUnique({
-      where: { slug: candidate },
-      select: { id: true },
-    });
-    if (!existing) return candidate;
-    counter += 1;
-    candidate = `${base}-${counter}`;
-  }
-}
+import { getMemberById } from "./auth.repository";
+import { consumeInvitation } from "@/modules/invitations";
 
 export type AuthResult = {
   user: Member;
 };
 
+/**
+ * Public registration.
+ *
+ * Security rules:
+ * - A new account is always an unprivileged STUDENT by default.
+ * - The form cannot choose a role or institution.
+ * - The only way to receive FACULTY (or a different institution) is to present
+ *   a valid, unused, unexpired invitation token; the role and institution are
+ *   then taken from the invitation record.
+ * - OWNER is never assignable through this path.
+ */
 export async function registerUser(input: RegisterInput): Promise<AuthResult> {
   const existing = await prisma.user.findUnique({
     where: { email: input.email },
@@ -37,17 +35,12 @@ export async function registerUser(input: RegisterInput): Promise<AuthResult> {
   }
 
   let institutionId: string | null = null;
-  let role: "Owner" | "Admin" | "Member" = "Member";
+  let role: "FACULTY" | "STUDENT" = "STUDENT";
 
-  if (input.institutionName && input.institutionName.trim().length > 0) {
-    const institution = await prisma.institution.create({
-      data: {
-        name: input.institutionName.trim(),
-        slug: await institutionSlug(input.institutionName),
-      },
-    });
-    institutionId = institution.id;
-    role = "Owner";
+  if (input.invitationToken) {
+    const invitation = await consumeInvitation(input.invitationToken, input.email);
+    institutionId = invitation.institutionId;
+    role = invitation.role;
   }
 
   const user = await prisma.user.create({
@@ -70,10 +63,11 @@ export async function authenticateUser(input: LoginInput): Promise<AuthResult> {
     throw new UnauthorizedError("Invalid email or password.");
   }
 
+  if (!user.isActive) {
+    throw new UnauthorizedError("This account has been deactivated.");
+  }
+
   return { user: toMember(user) };
 }
 
-export async function getMemberById(id: string): Promise<Member | null> {
-  const user = await prisma.user.findUnique({ where: { id } });
-  return user ? toMember(user) : null;
-}
+export { getMemberById };

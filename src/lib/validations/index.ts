@@ -6,4 +6,5 @@ export * from "./student";
 export * from "./project";
 export * from "./task";
 export * from "./contribution";
+export * from "./invitation";
 export * from "./activity";

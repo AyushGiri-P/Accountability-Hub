@@ -111,11 +111,12 @@ same components where possible. The theme preference remains the only value in
 
 ## Known limitations
 
-- No email verification, password reset or invitation flow.
+- Invitations are delivered manually (copy the one-time token); there is no email
+  delivery, verification or password-reset flow.
 - Sessions are stateless; there is no server-side revocation list, so logout
   clears the cookie but a copied cookie stays valid until it expires.
-- Institution scoping is advisory: services filter by the session user's
-  institution, but there is no per-project permission matrix yet.
+- Institution and project authorization are enforced server-side; the UI only
+  hides actions. There is no dedicated institution-settings screen yet.
 - Evidence is URL-based. There is no file upload/storage bucket.
 - Integrations are implemented as clients but not wired to a background sync
   job, and none are exercised without real credentials.

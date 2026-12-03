@@ -11,7 +11,10 @@ import {
 import { FairnessMonitor, StatCard } from "@/components/dashboard";
 import { LoadingPanel, PageHeader } from "@/components/shared";
 import { requireUser } from "@/lib/auth";
-import { getDashboardAnalytics, getFairnessReports } from "@/modules/analytics";
+import {
+  getDashboardAnalyticsForCurrentUser,
+  getFairnessReportsForCurrentUser,
+} from "@/modules/analytics";
 
 export const metadata: Metadata = { title: "Analytics" };
 
@@ -20,7 +23,7 @@ export default function AnalyticsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Analytics"
-        description="Workspace totals and per-project contribution fairness."
+        description="Workspace totals and per-project contribution fairness, scoped to your access."
       />
 
       <Suspense fallback={<LoadingPanel rows={5} />}>
@@ -32,11 +35,11 @@ export default function AnalyticsPage() {
 
 async function AnalyticsContent() {
   await connection();
-  const user = await requireUser();
+  await requireUser();
 
   const [analytics, reports] = await Promise.all([
-    getDashboardAnalytics(user.id, user.institutionId),
-    getFairnessReports(user.institutionId),
+    getDashboardAnalyticsForCurrentUser(),
+    getFairnessReportsForCurrentUser(),
   ]);
 
   const { totals } = analytics;

@@ -27,9 +27,11 @@ model Institution {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  users      User[]
-  projects   Project[]
-  activities ActivityRecord[]
+  users       User[]
+  projects    Project[]
+  activities  ActivityRecord[]
+  invitations Invitation[]
+  auditLogs   AuditLog[]
 
   @@index([name])
 }
@@ -40,19 +42,28 @@ model User {
   name          String
   email         String   @unique
   passwordHash  String?
-  role          String   @default("Member")
+  // Institution-level role: OWNER | ADMIN | FACULTY | STUDENT.
+  // This is deliberately separate from ProjectMember.role.
+  role          String   @default("STUDENT")
+  // Prefer deactivation over hard deletion once a user has history.
+  isActive      Boolean  @default(true)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
   institution           Institution?       @relation(fields: [institutionId], references: [id], onDelete: SetNull)
   ledProjects           Project[]          @relation("ProjectLeader")
+  createdProjects       Project[]          @relation("ProjectCreator")
   memberships           ProjectMember[]
   taskAssignments       TaskAssignment[]
   contributions         Contribution[]     @relation("ContributionAuthor")
   reviewedContributions Contribution[]     @relation("ContributionReviewer")
   connectedAccounts     ConnectedAccount[]
+  invitationsCreated    Invitation[]       @relation("InvitationCreator")
+  auditLogs             AuditLog[]
 
   @@index([institutionId])
+  @@index([role])
+  @@index([isActive])
 }
 
 model Project {
@@ -63,17 +74,22 @@ model Project {
   status        String   @default("Active")
   deadline      DateTime
   leaderId      String?
+  // The user who created the project. Faculty can manage projects they created
+  // even before a leader has been assigned.
+  createdById   String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
   institution   Institution?    @relation(fields: [institutionId], references: [id], onDelete: SetNull)
   leader        User?           @relation("ProjectLeader", fields: [leaderId], references: [id], onDelete: SetNull)
+  creator       User?           @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: SetNull)
   members       ProjectMember[]
   tasks         Task[]
   contributions Contribution[]
 
   @@index([institutionId])
   @@index([leaderId])
+  @@index([createdById])
   @@index([status])
 }
 
@@ -81,7 +97,9 @@ model ProjectMember {
   id        String   @id @default(uuid())
   projectId String
   userId    String
-  role      String   @default("Member")
+  // Project-level role: PROJECT_LEAD | FACULTY | MEMBER.
+  // This is separate from the institution role on User.role.
+  role      String   @default("MEMBER")
   joinedAt  DateTime @default(now())
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -89,6 +107,7 @@ model ProjectMember {
 
   @@unique([projectId, userId])
   @@index([userId])
+  @@index([role])
 }
 
 model Task {
@@ -214,4 +233,46 @@ model ActivityRecord {
 
   @@unique([provider, externalId])
   @@index([occurredAt])
+}
+
+// A pending invitation to join an institution with an intended role.
+// Only the SHA-256 hash of the bearer token is stored; the raw token is shown
+// once to the inviter and submitted by the invitee at registration time.
+model Invitation {
+  id            String    @id @default(uuid())
+  email         String
+  institutionId String
+  role          String
+  tokenHash     String    @unique
+  expiresAt     DateTime
+  usedAt        DateTime?
+  createdById   String?
+  createdAt     DateTime  @default(now())
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  createdBy   User?       @relation("InvitationCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([institutionId])
+  @@index([email])
+  @@index([expiresAt])
+}
+
+// Append-only record of sensitive authorization-related operations.
+model AuditLog {
+  id            String   @id @default(uuid())
+  actorId       String?
+  institutionId String?
+  action        String
+  resourceType  String
+  resourceId    String?
+  metadata      Json?
+  createdAt     DateTime @default(now())
+
+  actor       User?        @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  institution Institution? @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+
+  @@index([institutionId])
+  @@index([actorId])
+  @@index([action])
+  @@index([createdAt])
 }

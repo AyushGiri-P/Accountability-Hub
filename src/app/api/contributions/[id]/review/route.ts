@@ -10,14 +10,12 @@ export async function PATCH(
   context: RouteContext
 ): Promise<Response> {
   try {
-    const user = await requireApiUser();
+    await requireApiUser();
     const { id } = idParamSchema.parse(await context.params);
     const input = await parseJson(request, reviewContributionSchema);
+    // reviewedBy is always the authenticated reviewer (set in the service).
     return jsonOk(
-      await reviewContribution(id, {
-        ...input,
-        reviewedBy: input.reviewedBy ?? user.id,
-      })
+      await reviewContribution(id, { reviewStatus: input.reviewStatus })
     );
   } catch (error) {
     return jsonError(error);

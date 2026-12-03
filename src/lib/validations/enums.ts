@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import {
   EVIDENCE_TYPES,
-  MEMBER_ROLES,
+  INSTITUTION_ROLES,
   PROJECT_MEMBER_ROLES,
   PROJECT_STATUSES,
   PROVIDERS,
@@ -18,7 +18,8 @@ import {
  * strings can be validated wherever they cross a boundary (writes, imports,
  * integration payloads). UI-facing request schemas live in `./common`.
  */
-export const memberRoleValueSchema = z.enum(MEMBER_ROLES);
+export const institutionRoleValueSchema = z.enum(INSTITUTION_ROLES);
+export const memberRoleValueSchema = z.enum(INSTITUTION_ROLES);
 export const projectStatusValueSchema = z.enum(PROJECT_STATUSES);
 export const projectMemberRoleValueSchema = z.enum(PROJECT_MEMBER_ROLES);
 export const taskPriorityValueSchema = z.enum(TASK_PRIORITIES);

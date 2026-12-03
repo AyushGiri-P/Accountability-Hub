@@ -1,6 +1,10 @@
 import "server-only";
 
 import {
+  requireAnalyticsScope,
+  type AnalyticsScope,
+} from "@/lib/auth/authorization";
+import {
   toContribution,
   toMember,
   toProject,
@@ -34,39 +38,91 @@ export type WorkspaceData = {
   contributions: Contribution[];
 };
 
-/**
- * Load every record the analytics screens need for an institution (or the whole
- * workspace when no institution is provided) in a fixed number of queries.
- */
-export async function loadWorkspaceData(
-  institutionId?: string | null
-): Promise<WorkspaceData> {
-  const projectWhere = institutionId ? { institutionId } : undefined;
-  const scopedWhere = institutionId
-    ? { project: { institutionId } }
-    : undefined;
+type ScopedWorkspace = {
+  scope: AnalyticsScope;
+  userId: string;
+  institutionId: string | null;
+  projectIds: string[];
+};
 
-  const [projects, tasks, users, contributions] = await Promise.all([
+function emptyWorkspace(): WorkspaceData {
+  return { projects: [], tasks: [], members: [], contributions: [] };
+}
+
+/**
+ * Load analytics data for the actor's allowed scope.
+ *
+ * - institution: all projects/tasks/contributions in the institution
+ * - project: only projects the faculty member owns/leads/manages/members
+ * - own: the student's own projects, assigned tasks and own contributions
+ */
+async function loadScopedWorkspaceData(
+  scoped: ScopedWorkspace
+): Promise<WorkspaceData> {
+  const { scope, userId, institutionId, projectIds } = scoped;
+  if (!institutionId) return emptyWorkspace();
+
+  if (scope !== "institution" && projectIds.length === 0) {
+    return emptyWorkspace();
+  }
+
+  const projectWhere =
+    scope === "institution"
+      ? { institutionId }
+      : { institutionId, id: { in: projectIds } };
+  const taskWhere =
+    scope === "institution"
+      ? { project: { institutionId } }
+      : scope === "project"
+        ? { projectId: { in: projectIds }, project: { institutionId } }
+        : {
+            projectId: { in: projectIds },
+            project: { institutionId },
+            assignments: { some: { userId } },
+          };
+  const contributionWhere =
+    scope === "institution"
+      ? { project: { institutionId } }
+      : scope === "project"
+        ? { projectId: { in: projectIds }, project: { institutionId } }
+        : { projectId: { in: projectIds }, project: { institutionId }, memberId: userId };
+
+  const [projects, tasks, memberships, contributions] = await Promise.all([
     prisma.project.findMany({
       where: projectWhere,
       include: { members: true },
       orderBy: { createdAt: "desc" },
     }),
     prisma.task.findMany({
-      where: scopedWhere,
+      where: taskWhere,
       include: { assignments: true, evidence: true },
       orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
     }),
-    prisma.user.findMany({
-      where: institutionId ? { institutionId } : undefined,
-      orderBy: { name: "asc" },
-    }),
+    scope === "institution"
+      ? null
+      : prisma.projectMember.findMany({
+          where: { projectId: { in: projectIds } },
+          select: { userId: true },
+        }),
     prisma.contribution.findMany({
-      where: scopedWhere,
+      where: contributionWhere,
       include: { evidence: true },
       orderBy: { submittedAt: "desc" },
     }),
   ]);
+
+  const userIds =
+    scope === "institution"
+      ? null
+      : Array.from(new Set((memberships ?? []).map((member) => member.userId)));
+
+  const users = await prisma.user.findMany({
+    where:
+      scope === "institution"
+        ? { institutionId }
+        : { institutionId, id: { in: userIds ?? [] } },
+    orderBy: { name: "asc" },
+  });
 
   return {
     projects: projects.map(toProject),
@@ -75,6 +131,8 @@ export async function loadWorkspaceData(
     contributions: contributions.map(toContribution),
   };
 }
+
+/** Kept for server-side callers that explicitly want institution-wide data. */
 
 function dayKey(date: Date): string {
   return date.toISOString().slice(0, 10);
@@ -115,8 +173,6 @@ function buildStreak(tasks: Task[]): number {
   );
 
   let cursor = startOfDay(new Date());
-  // A streak stays alive until the end of the day; if nothing was completed
-  // today yet, the streak is measured from yesterday.
   if (!completedDays.has(dayKey(cursor))) {
     cursor = addDays(cursor, -1);
   }
@@ -151,20 +207,21 @@ function buildCommitments(tasks: Task[], userId: string | null): Commitment[] {
     }));
 }
 
-/** Aggregated figures powering the dashboard cards and activity panels. */
-export async function getDashboardAnalytics(
-  userId: string | null,
-  institutionId?: string | null
-): Promise<DashboardAnalytics> {
-  const { projects, tasks, members, contributions } = await loadWorkspaceData(
-    institutionId
-  );
+/** Dashboard analytics scoped to the authenticated actor's permissions. */
+export async function getDashboardAnalyticsForCurrentUser(): Promise<DashboardAnalytics> {
+  const scoped = await requireAnalyticsScope();
+  const { projects, tasks, members, contributions } = await loadScopedWorkspaceData({
+    scope: scoped.scope,
+    userId: scoped.user.id,
+    institutionId: scoped.user.institutionId,
+    projectIds: scoped.projectIds,
+  });
 
   const today = startOfDay(new Date());
   const weekAhead = addDays(today, 7);
 
   const activeProjects = projects.filter((project) => project.status === "Active");
-  const commitments = buildCommitments(tasks, userId);
+  const commitments = buildCommitments(tasks, scoped.user.id);
   const commitmentsCompleted = commitments.filter(
     (commitment) => commitment.done
   ).length;
@@ -200,13 +257,15 @@ export async function getDashboardAnalytics(
   };
 }
 
-/** Fairness report for every project in scope. */
-export async function getFairnessReports(
-  institutionId?: string | null
-): Promise<FairnessReport[]> {
-  const { projects, tasks, members, contributions } = await loadWorkspaceData(
-    institutionId
-  );
+/** Fairness reports scoped to the authenticated actor's permissions. */
+export async function getFairnessReportsForCurrentUser(): Promise<FairnessReport[]> {
+  const scoped = await requireAnalyticsScope();
+  const { projects, tasks, members, contributions } = await loadScopedWorkspaceData({
+    scope: scoped.scope,
+    userId: scoped.user.id,
+    institutionId: scoped.user.institutionId,
+    projectIds: scoped.projectIds,
+  });
 
   return projects.map((project) => ({
     project,

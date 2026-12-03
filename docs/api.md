@@ -14,10 +14,12 @@ production). There is no bearer token scheme.
 
 - Every endpoint below except `POST /api/auth/register` and
   `POST /api/auth/login` requires the cookie.
-- Missing/invalid sessions return `401 UNAUTHORIZED`.
+- Missing/invalid sessions return `401 UNAUTHORIZED`. Authenticated but
+  unauthorized operations return `403 FORBIDDEN`; resources outside the actor's
+  institution return `404 NOT_FOUND`.
 - The cookie is set by register/login and cleared by logout.
 - `src/proxy.ts` redirects browser navigations that lack the cookie, but the
-  handlers themselves are the authorization boundary.
+  handlers and services enforce authorization independently.
 
 ## Response envelope
 
@@ -54,43 +56,50 @@ Failure:
 
 | Method | Path                 | Body (`zod`)                              | Notes                          |
 | ------ | -------------------- | ----------------------------------------- | ------------------------------ |
-| POST   | `/api/auth/register` | `{ name, email, password, institutionName? }` | Creates user, optional institution, sets cookie, `201` |
+| POST   | `/api/auth/register` | `{ name, email, password, invitationToken? }` | Creates STUDENT account only; invitation may grant FACULTY/STUDENT, `201` |
 | POST   | `/api/auth/login`    | `{ email, password }`                     | Verifies scrypt hash, sets cookie |
 | POST   | `/api/auth/logout`   | –                                         | Clears cookie, `200`           |
 | GET    | `/api/auth/session`  | –                                         | `{ data: { user: Member \| null } }` |
 
 `password` must be 8–200 characters. Emails are trimmed and lower-cased by the
-schema.
+schema. Registration ignores any client-supplied `role` or `institutionId`:
+without an invitation the account is an unprivileged STUDENT with no
+institution.
 
-### Institutions
+### Institutions, invitations and audit
 
-| Method | Path               | Body           | Notes                         |
-| ------ | ------------------ | -------------- | ----------------------------- |
-| GET    | `/api/institutions`| –              | All institutions              |
-| POST   | `/api/institutions`| `{ name }`     | Slug is generated; `201`      |
+| Method | Path                        | Body                          | Notes |
+| ------ | --------------------------- | ----------------------------- | ----- |
+| GET    | `/api/institutions`         | –                             | Only the actor's institution |
+| POST   | `/api/institutions`         | `{ name }`                    | `403`; creation is bootstrap-only |
+| GET    | `/api/invitations`          | –                             | OWNER/ADMIN; institution scoped |
+| POST   | `/api/invitations`          | `{ email, role }`             | `role` is `FACULTY \| STUDENT`; returns raw token once |
+| DELETE | `/api/invitations/:id`      | –                             | Revoke unused invitation |
+| GET    | `/api/audit-logs`           | `?action=&resourceType=&limit=` | OWNER/ADMIN only, read-only |
 
 ### Students (members)
 
 | Method | Path                | Body / query                                          | Notes        |
 | ------ | ------------------- | ----------------------------------------------------- | ------------ |
-| GET    | `/api/students`     | `?institutionId=`                                     | List members |
-| POST   | `/api/students`     | `{ name, email, role?, institutionId? }`              | `201`        |
-| GET    | `/api/students/:id` | –                                                     | Single member |
-| PATCH  | `/api/students/:id` | any of `{ name, email, role, institutionId }`         | Partial update |
-| DELETE | `/api/students/:id` | –                                                     | `{ deleted: true }` |
+| GET    | `/api/students`     | –                                                     | Scoped by role and institution |
+| POST   | `/api/students`     | `{ name, email, role?, isActive? }`                   | OWNER/ADMIN only; `201`        |
+| GET    | `/api/students/:id` | –                                                     | Single member, access-scoped |
+| PATCH  | `/api/students/:id` | any of `{ name, email, role, isActive }`              | Institution is never changed |
+| DELETE | `/api/students/:id` | –                                                     | Deactivates when history exists |
 
-`role` is `Owner | Admin | Member` and defaults to `Member`.
+`role` is `OWNER | ADMIN | FACULTY | STUDENT`. Clients cannot assign `OWNER`;
+only an OWNER may create `ADMIN`. The institution always comes from the session.
 
 ### Projects
 
 | Method | Path                       | Body / query                                                        | Notes |
 | ------ | -------------------------- | ------------------------------------------------------------------- | ----- |
-| GET    | `/api/projects`            | `?institutionId=`                                                   | Falls back to session institution |
-| POST   | `/api/projects`            | `{ name, description?, deadline, leaderId?, memberIds?, institutionId? }` | Creates project + memberships, `201` |
-| GET    | `/api/projects/:id`        | –                                                                   | Project |
+| GET    | `/api/projects`            | –                                                                   | Scoped by role/institution |
+| POST   | `/api/projects`            | `{ name, description?, deadline, leaderId?, memberIds? }`           | Institution forced from session, `201` |
+| GET    | `/api/projects/:id`        | –                                                                   | Project, 404 outside scope |
 | PATCH  | `/api/projects/:id`        | any of `{ name, description, deadline, leaderId, status }`          | Partial |
 | DELETE | `/api/projects/:id`        | –                                                                   | Cascades tasks/contributions |
-| POST   | `/api/projects/:id/members`| `{ memberId, role? }`                                               | `role` is `Leader \| Member`, `201` |
+| POST   | `/api/projects/:id/members`| `{ memberId, role? }`                                               | `role` is `PROJECT_LEAD \| FACULTY \| MEMBER`, `201` |
 | DELETE | `/api/projects/:id/members`| `?memberId=<uuid>`                                                  | Removes membership |
 
 `status` is `Active | Completed | Archived`.
@@ -102,8 +111,8 @@ schema.
 | GET    | `/api/tasks`     | `?projectId=&assignedTo=&status=`                                            | Status is `To Do \| In Progress \| Completed` |
 | POST   | `/api/tasks`     | `{ projectId, title, description?, assignedTo?, priority?, status?, effortPoints?, dueDate? }` | `201` |
 | GET    | `/api/tasks/:id` | –                                                                            | |
-| PATCH  | `/api/tasks/:id` | any of `{ title, description, assignedTo, priority, status, effortPoints, dueDate }` | Setting `status: "Completed"` stamps `completedAt` |
-| DELETE | `/api/tasks/:id` | –                                                                            | Cascades assignments/contributions |
+| PATCH  | `/api/tasks/:id` | any of `{ title, description, assignedTo, priority, status, effortPoints, dueDate }` | STUDENT may send only `{ status }` for a task assigned to them |
+| DELETE | `/api/tasks/:id` | –                                                                            | Cascades assignments/contributions; students denied |
 
 `priority` is `Low | Medium | High`; `effortPoints` is an integer 0–200.
 
@@ -116,7 +125,7 @@ schema.
 | GET    | `/api/contributions/:id`          | –                                                                  | Includes evidence |
 | DELETE | `/api/contributions/:id`          | –                                                                  | `{ deleted: true }` |
 | POST   | `/api/contributions/:id/evidence` | `{ type?, url?, description? }`                                    | Appends evidence, `201` |
-| PATCH  | `/api/contributions/:id/review`   | `{ reviewStatus, reviewedBy? }`                                    | Reviewer defaults to session user |
+| PATCH  | `/api/contributions/:id/review`   | `{ reviewStatus }`                                                 | Reviewer is always the session user; self-review and students denied |
 
 `reviewStatus` is `Pending | Approved | Needs Changes`; `type` is
 `Link | File | Commit | Document`. Evidence URLs must be absolute URLs.

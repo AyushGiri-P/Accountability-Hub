@@ -21,6 +21,9 @@ export function Header({ user }: { user: Member }) {
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           Welcome back, {user.name.split(" ")[0]}! Let&apos;s make today count.
         </p>
+        <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-400">
+          {user.role}
+        </p>
       </div>
 
       <div className="flex items-center gap-3">

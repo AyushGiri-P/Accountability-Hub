@@ -33,6 +33,8 @@ export type ContributionListProps = {
   members: Member[];
   projects: Project[];
   currentUserId?: string;
+  /** OWNER/ADMIN or authorized FACULTY. */
+  canReview?: boolean;
 };
 
 /** Feed of submitted work with inline evidence and review controls. */
@@ -42,6 +44,7 @@ export function ContributionList({
   members,
   projects,
   currentUserId,
+  canReview = false,
 }: ContributionListProps) {
   if (contributions.length === 0) {
     return (
@@ -107,23 +110,30 @@ export function ContributionList({
             <EvidenceList evidence={contribution.evidence} />
 
             <div className="flex flex-wrap items-start justify-between gap-4 border-t border-slate-100 pt-4 dark:border-slate-800">
-              <details className="min-w-0 flex-1">
-                <summary className="cursor-pointer text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white">
-                  Attach more evidence
-                </summary>
-                <div className="mt-3 max-w-xl">
-                  <EvidenceForm
-                    contributionId={contribution.id}
-                    action={addEvidenceAction}
-                  />
-                </div>
-              </details>
+              {currentUserId === contribution.memberId &&
+              contribution.reviewStatus === "Pending" ? (
+                <details className="min-w-0 flex-1">
+                  <summary className="cursor-pointer text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white">
+                    Attach more evidence
+                  </summary>
+                  <div className="mt-3 max-w-xl">
+                    <EvidenceForm
+                      contributionId={contribution.id}
+                      action={addEvidenceAction}
+                    />
+                  </div>
+                </details>
+              ) : (
+                <span />
+              )}
 
-              <ReviewActions
-                contributionId={contribution.id}
-                currentStatus={contribution.reviewStatus}
-                action={reviewContributionAction}
-              />
+              {canReview && currentUserId !== contribution.memberId ? (
+                <ReviewActions
+                  contributionId={contribution.id}
+                  currentStatus={contribution.reviewStatus}
+                  action={reviewContributionAction}
+                />
+              ) : null}
             </div>
           </Card>
         );

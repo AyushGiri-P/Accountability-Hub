@@ -15,12 +15,14 @@ import {
 } from "@/components/shared";
 import { Badge, Card } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { NotFoundError } from "@/lib/utils/errors";
+import { requireProjectAccess } from "@/lib/auth/authorization";
+import { hasPermission } from "@/lib/auth/permissions";
+import { toProject } from "@/lib/mappers";
+import { AppError } from "@/lib/utils/errors";
 import { formatDate } from "@/lib/utils/dates";
 import {
   addProjectMemberAction,
   deleteProjectAction,
-  getProject,
   removeProjectMemberAction,
   updateProjectAction,
 } from "@/modules/projects";
@@ -59,18 +61,43 @@ async function ProjectDetailContent({
   const { id } = await params;
   const user = await requireUser();
 
-  const project = await getProject(id).catch((error: unknown) => {
-    if (error instanceof NotFoundError) notFound();
-    throw error;
-  });
+  const access = await requireProjectAccess(id, "project:read").catch(
+    (error: unknown) => {
+      if (error instanceof AppError && (error.status === 403 || error.status === 404)) {
+        notFound();
+      }
+      throw error;
+    }
+  );
+  const project = toProject(access.project);
 
   const [members, tasks, contributions] = await Promise.all([
-    listStudents(user.institutionId),
+    listStudents(),
     listTasks({ projectId: project.id }),
     listContributions({ projectId: project.id }),
   ]);
 
+  const isManager = user.role === "OWNER" || user.role === "ADMIN";
+  const canManageProject = isManager || access.canManage;
+
+  const canEditProject =
+    canManageProject && hasPermission(user.role, "project:update");
+  const canDeleteProject =
+    canManageProject && hasPermission(user.role, "project:delete");
+  const canManageMembers =
+    canManageProject && hasPermission(user.role, "project:manage_members");
+  const canCreateTask =
+    canManageProject && hasPermission(user.role, "task:create");
+  const canManageTasks =
+    canManageProject && hasPermission(user.role, "task:update");
+  const canReview =
+    canManageProject && hasPermission(user.role, "contribution:review");
+
   const leader = members.find((member) => member.id === project.leaderId);
+  const assignableMembers = members.filter((member) => member.role === "STUDENT");
+  const leaderCandidates = members.filter(
+    (member) => member.role === "STUDENT" || member.role === "FACULTY"
+  );
 
   return (
     <div className="space-y-6">
@@ -110,25 +137,33 @@ async function ProjectDetailContent({
             Update the deadline, leader or lifecycle status.
           </p>
 
-          <details className="mt-4">
-            <summary className="cursor-pointer text-sm font-semibold text-blue-600 hover:underline dark:text-blue-400">
-              Edit project
-            </summary>
-            <div className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
-              <ProjectForm
-                action={updateProjectAction}
-                members={members}
-                project={project}
-                submitLabel="Save changes"
-              />
-              <form action={deleteProjectAction} className="mt-3">
-                <input type="hidden" name="id" value={project.id} />
-                <SubmitButton variant="danger" className="w-full py-1.5 text-xs">
-                  Delete project
-                </SubmitButton>
-              </form>
-            </div>
-          </details>
+          {canEditProject ? (
+            <details className="mt-4">
+              <summary className="cursor-pointer text-sm font-semibold text-blue-600 hover:underline dark:text-blue-400">
+                Edit project
+              </summary>
+              <div className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
+                <ProjectForm
+                  action={updateProjectAction}
+                  members={leaderCandidates}
+                  project={project}
+                  submitLabel="Save changes"
+                />
+                {canDeleteProject ? (
+                  <form action={deleteProjectAction} className="mt-3">
+                    <input type="hidden" name="id" value={project.id} />
+                    <SubmitButton variant="danger" className="w-full py-1.5 text-xs">
+                      Delete project
+                    </SubmitButton>
+                  </form>
+                ) : null}
+              </div>
+            </details>
+          ) : (
+            <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+              You have read-only access to this project.
+            </p>
+          )}
         </Card>
 
         <Card>
@@ -139,32 +174,61 @@ async function ProjectDetailContent({
             Everyone who can be assigned tasks in this project.
           </p>
           <div className="mt-4">
-            <MemberManager
-              projectId={project.id}
-              members={members}
-              memberIds={project.memberIds}
-              leaderId={project.leaderId}
-              addAction={addProjectMemberAction}
-              removeAction={removeProjectMemberAction}
-            />
+            {canManageMembers ? (
+              <MemberManager
+                projectId={project.id}
+                members={members}
+                memberIds={project.memberIds}
+                leaderId={project.leaderId}
+                addAction={addProjectMemberAction}
+                removeAction={removeProjectMemberAction}
+              />
+            ) : (
+              <ul className="space-y-2">
+                {members
+                  .filter((member) => project.memberIds.includes(member.id))
+                  .map((member) => (
+                    <li
+                      key={member.id}
+                      className="rounded-xl border border-slate-100 px-3 py-2 text-sm text-slate-700 dark:border-slate-800 dark:text-slate-300"
+                    >
+                      {member.name}
+                      {member.id === project.leaderId ? (
+                        <Badge tone="blue">
+                          <span className="ml-2">Leader</span>
+                        </Badge>
+                      ) : null}
+                    </li>
+                  ))}
+              </ul>
+            )}
           </div>
         </Card>
       </div>
 
-      <ExpandableForm
-        title="Tasks"
-        description="Assign work and track progress for this project."
-        triggerLabel="New task"
-      >
-        <TaskForm
-          action={createTaskAction}
-          projects={[project]}
-          members={members}
-          defaultProjectId={project.id}
-        />
-      </ExpandableForm>
+      {canCreateTask ? (
+        <ExpandableForm
+          title="Tasks"
+          description="Assign work and track progress for this project."
+          triggerLabel="New task"
+        >
+          <TaskForm
+            action={createTaskAction}
+            projects={[project]}
+            members={assignableMembers}
+            defaultProjectId={project.id}
+          />
+        </ExpandableForm>
+      ) : null}
 
-      <TaskList tasks={tasks} projects={[project]} members={members} />
+      <TaskList
+        tasks={tasks}
+        projects={[project]}
+        members={members}
+        canManageTasks={canManageTasks}
+        canUpdateOwnStatus={hasPermission(user.role, "task:update_own_status")}
+        currentUserId={user.id}
+      />
 
       <ExpandableForm
         title="Contributions"
@@ -174,9 +238,9 @@ async function ProjectDetailContent({
         <ContributionForm
           action={createContributionAction}
           tasks={tasks}
-          members={members}
           projects={[project]}
           defaultMemberId={user.id}
+          currentUserName={user.name}
         />
       </ExpandableForm>
 
@@ -186,6 +250,7 @@ async function ProjectDetailContent({
         members={members}
         projects={[project]}
         currentUserId={user.id}
+        canReview={canReview}
       />
     </div>
   );

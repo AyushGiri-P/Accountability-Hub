@@ -59,15 +59,16 @@ export function RegisterForm({ action }: RegisterFormProps) {
       </Field>
 
       <Field
-        label="Institution / workspace"
-        htmlFor="register-institution"
-        error={errorFor("institutionName")}
-        hint="Optional. Creates a new workspace with you as its owner."
+        label="Invitation token"
+        htmlFor="register-invitation"
+        error={errorFor("invitationToken")}
+        hint="Optional. Required to join an existing institution as faculty or student. Public sign-up creates a student account with no institution."
       >
         <Input
-          id="register-institution"
-          name="institutionName"
-          placeholder="University of Example"
+          id="register-invitation"
+          name="invitationToken"
+          placeholder="Paste the one-time token from your invitation"
+          autoComplete="off"
         />
       </Field>
 

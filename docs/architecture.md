@@ -98,7 +98,7 @@ POST /api/<resource>
 | `src/lib/prisma.ts`      | Prisma client singleton (server-only)                                 |
 | `src/lib/mappers.ts`     | Prisma → domain mappers (stored strings ↔ UI labels)                  |
 | `src/services/database.ts` | Health check, transactions, Prisma error classification             |
-| `src/lib/auth`           | Signed cookie sessions, `requireUser` / `requireApiUser`               |
+| `src/lib/auth`           | Signed cookie sessions + central RBAC (`permissions`, `authorization`)   |
 | `src/lib/validations`    | Zod schemas shared by forms, actions and route handlers               |
 | `src/lib/utils`          | Crypto, env access, dates, errors, class names                        |
 | `src/intelligence`       | Normalization, work classification, task matching, contribution scoring |
@@ -108,16 +108,27 @@ POST /api/<resource>
 | `database`               | SQLite schema, database file and committed SQL migrations             |
 | `infrastructure`         | SQLite backup helpers (no database server to provision)               |
 
-## Authentication
+## Authentication and authorization
 
-- Registration hashes passwords with `scrypt` (per-user salt) and creates an
-  institution when `institutionName` is supplied.
+- Public registration creates an unprivileged `STUDENT` account. It cannot
+  choose a role or institution. The first `OWNER` and institution are created by
+  the local one-time `npm run db:bootstrap-owner` command.
+- `OWNER`/`ADMIN` issue single-use, expiring invitations for `FACULTY` or
+  `STUDENT`; the invitation record (not the form) determines role and institution.
 - Sessions are stateless: an HMAC-SHA256 signed payload stored in the
   `ah_session` httpOnly, `SameSite=Lax` cookie.
 - `src/proxy.ts` performs a cheap cookie-presence redirect for UX. It is **not**
   the authorization boundary.
-- Real authorization happens in the dashboard layout (`requireUser`) and in
-  every action/handler (`requireUser` / `requireApiUser`).
+- Authentication (`requireUser` / `requireApiUser`) only answers "who is signed
+  in?". Authorization answers "may they do this?" via
+  `src/lib/auth/authorization.ts`:
+  `requirePermission`, `requireRole`, `requireProjectAccess`,
+  `requireTaskAccess` and `requireInstitutionAccess`.
+- Services call the same helpers, so invoking a service directly cannot bypass
+  the checks applied at the Server Action or Route Handler boundary.
+- Institution scope and project ownership are resolved from SQLite on every
+  protected operation. A client-supplied role, `institutionId`, `projectId` or
+  `memberId` is never trusted.
 - `getCurrentUser` is wrapped in React `cache()` so a layout and its page share
   one cookie read and one user query per request.
 
