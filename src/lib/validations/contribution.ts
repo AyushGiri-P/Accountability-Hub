@@ -9,7 +9,8 @@ export const evidenceSchema = z.object({
 
 export const createContributionSchema = z.object({
   taskId: uuidSchema,
-  memberId: uuidSchema,
+  // Optional and ignored: the author is always the signed-in user.
+  memberId: uuidSchema.optional(),
   description: z.string().trim().min(3, "Describe the contribution.").max(1000),
   evidence: z.array(evidenceSchema).max(10).default([]),
 });

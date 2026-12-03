@@ -111,7 +111,7 @@ export function StudentForm({
       <ActionFeedback state={state} />
 
       <SubmitButton className="w-full">
-        {submitLabel ?? (student ? "Save student" : "Add user")}
+        {submitLabel ?? (student ? "Save user" : "Add user")}
       </SubmitButton>
     </form>
   );

@@ -23,8 +23,11 @@ export function calculateProjectFairness(
 ): ProjectFairness {
   const projectTasks = allTasks.filter((task) => task.projectId === project.id);
 
-  const projectMembers = allMembers.filter((member) =>
-    project.memberIds.includes(member.id)
+  // Only students are assignable and can submit work, so only students count
+  // towards the fair share. Faculty supervisors on the project would otherwise
+  // shrink everyone's minimum and appear as members who contributed nothing.
+  const projectMembers = allMembers.filter(
+    (member) => member.role === "STUDENT" && project.memberIds.includes(member.id)
   );
   const memberCount = projectMembers.length;
 

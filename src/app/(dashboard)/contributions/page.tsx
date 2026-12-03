@@ -52,7 +52,11 @@ async function ContributionsContent() {
     listContributions(),
   ]);
 
-  if (tasks.length === 0) {
+  // Only students submit contributions, and only for tasks assigned to them.
+  const submittableTasks = tasks.filter((task) => task.assignedTo === user.id);
+  const canSubmit = user.role === "STUDENT" && submittableTasks.length > 0;
+
+  if (user.role === "STUDENT" && tasks.length === 0) {
     return (
       <EmptyState
         title="No tasks available"
@@ -70,19 +74,21 @@ async function ContributionsContent() {
 
   return (
     <>
-      <ExpandableForm
-        title="Submit a contribution"
-        description="Describe what you did and attach a link that proves it."
-        triggerLabel="New contribution"
-      >
-        <ContributionForm
-          action={createContributionAction}
-          tasks={tasks}
-          projects={projects}
-          defaultMemberId={user.id}
-          currentUserName={user.name}
-        />
-      </ExpandableForm>
+      {canSubmit ? (
+        <ExpandableForm
+          title="Submit a contribution"
+          description="Describe what you did and attach a link that proves it."
+          triggerLabel="New contribution"
+        >
+          <ContributionForm
+            action={createContributionAction}
+            tasks={submittableTasks}
+            projects={projects}
+            defaultMemberId={user.id}
+            currentUserName={user.name}
+          />
+        </ExpandableForm>
+      ) : null}
 
       <ContributionList
         contributions={contributions}

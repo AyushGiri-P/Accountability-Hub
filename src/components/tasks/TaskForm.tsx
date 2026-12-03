@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 
 import { ActionFeedback, SubmitButton } from "@/components/shared";
 import { Field, Input, Select, Textarea } from "@/components/ui";
@@ -37,8 +37,19 @@ export function TaskForm({
   );
   const errorFor = (name: string) => state.fields?.[name]?.[0];
 
-  const activeProjectId = task?.projectId ?? defaultProjectId ?? projects[0]?.id ?? "";
+  const [selectedProjectId, setSelectedProjectId] = useState(
+    task?.projectId ?? defaultProjectId ?? projects[0]?.id ?? ""
+  );
+  const activeProjectId = task?.projectId ?? selectedProjectId;
   const project = projects.find((item) => item.id === activeProjectId);
+
+  // Only students who belong to the selected project can be assigned; the
+  // server rejects anyone else, so do not offer them.
+  const assignees = members.filter(
+    (member) =>
+      member.role === "STUDENT" &&
+      (project ? project.memberIds.includes(member.id) : false)
+  );
 
   return (
     <form action={formAction} className="space-y-4">
@@ -53,7 +64,8 @@ export function TaskForm({
           <Select
             id="task-project"
             name="projectId"
-            defaultValue={activeProjectId}
+            value={selectedProjectId}
+            onChange={(event) => setSelectedProjectId(event.target.value)}
             required
           >
             <option value="" disabled>
@@ -89,9 +101,14 @@ export function TaskForm({
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Assignee" error={errorFor("assignedTo")}>
-          <Select name="assignedTo" defaultValue={task?.assignedTo ?? ""}>
+          <Select
+            // Re-mount when the project changes so a stale assignee is dropped.
+            key={activeProjectId}
+            name="assignedTo"
+            defaultValue={task?.assignedTo ?? ""}
+          >
             <option value="">Unassigned</option>
-            {members.map((member) => (
+            {assignees.map((member) => (
               <option key={member.id} value={member.id}>
                 {member.name}
               </option>

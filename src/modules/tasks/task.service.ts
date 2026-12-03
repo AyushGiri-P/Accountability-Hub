@@ -8,12 +8,13 @@ import {
   requireTaskAccess,
 } from "@/lib/auth/authorization";
 import { isInstitutionManager } from "@/lib/auth/permissions";
-import { toPrismaTaskStatus, toTask } from "@/lib/mappers";
+import { toPrismaTaskStatus, toTask, toTaskStatus } from "@/lib/mappers";
 import { prisma } from "@/lib/prisma";
-import { ForbiddenError, NotFoundError } from "@/lib/utils/errors";
+import { NotFoundError } from "@/lib/utils/errors";
 import type { CreateTaskInput, UpdateTaskInput } from "@/lib/validations";
 import type { Task, TaskStatus } from "@/types/domain";
 
+import { recordProjectActivity } from "@/modules/activity-feed";
 import { recordAudit } from "@/modules/audit";
 
 const taskInclude = { assignments: true, evidence: true } as const;
@@ -134,6 +135,16 @@ export async function createTask(input: CreateTaskInput): Promise<Task> {
       assignedTo: input.assignedTo ?? null,
     },
   });
+  await recordProjectActivity({
+    actor,
+    institutionId: access.project.institutionId,
+    projectId: access.project.id,
+    projectName: access.project.name,
+    action: "task.create",
+    targetType: "Task",
+    targetId: task.id,
+    targetTitle: task.title,
+  });
 
   return toTask(task);
 }
@@ -149,6 +160,22 @@ export async function updateTask(id: string, input: UpdateTaskInput): Promise<Ta
   if (input.assignedTo) {
     await requireAssignableStudent(existing.projectId, input.assignedTo, access.user);
   }
+
+  const previousAssignee = existing.assignments[0]?.userId ?? null;
+  const assignmentChanged =
+    input.assignedTo !== undefined && (input.assignedTo ?? null) !== previousAssignee;
+  const statusChanged =
+    input.status !== undefined && toPrismaTaskStatus(input.status) !== existing.status;
+  const dueDateChanged =
+    input.dueDate !== undefined &&
+    (input.dueDate ? new Date(input.dueDate).getTime() : null) !==
+      (existing.dueDate ? existing.dueDate.getTime() : null);
+  const detailsChanged =
+    dueDateChanged ||
+    (input.title !== undefined && input.title !== existing.title) ||
+    (input.description !== undefined && input.description !== existing.description) ||
+    (input.priority !== undefined && input.priority !== existing.priority) ||
+    (input.effortPoints !== undefined && input.effortPoints !== existing.effortPoints);
 
   await prisma.$transaction(async (tx) => {
     await tx.task.update({
@@ -174,7 +201,9 @@ export async function updateTask(id: string, input: UpdateTaskInput): Promise<Ta
       },
     });
 
-    if (input.assignedTo !== undefined) {
+    // Only touch assignments when the assignee actually changed, so saving an
+    // unrelated edit does not reset `assignedAt`.
+    if (assignmentChanged) {
       await tx.taskAssignment.deleteMany({ where: { taskId: id } });
       if (input.assignedTo) {
         await tx.taskAssignment.create({
@@ -187,17 +216,51 @@ export async function updateTask(id: string, input: UpdateTaskInput): Promise<Ta
   await recordAudit({
     actorId: access.user.id,
     institutionId: access.project.institutionId,
-    action: input.assignedTo !== undefined ? "task.assign" : "task.update",
+    action: assignmentChanged ? "task.assign" : "task.update",
     resourceType: "Task",
     resourceId: id,
     metadata: {
       projectId: existing.projectId,
-      ...(input.assignedTo !== undefined ? { assignedTo: input.assignedTo } : {}),
+      ...(assignmentChanged ? { assignedTo: input.assignedTo ?? null } : {}),
     },
   });
 
   const task = await prisma.task.findUnique({ where: { id }, include: taskInclude });
   if (!task) throw new NotFoundError("Task not found.");
+
+  const feed = {
+    actor: access.user,
+    institutionId: access.project.institutionId,
+    projectId: access.project.id,
+    projectName: access.project.name,
+    targetType: "Task" as const,
+    targetId: id,
+    targetTitle: task.title,
+  };
+  if (statusChanged) {
+    await recordProjectActivity({
+      ...feed,
+      action: "task.status_update",
+      detail: `${toTaskStatus(existing.status)} → ${toTaskStatus(task.status)}`,
+    });
+  }
+  if (assignmentChanged) {
+    const assignee = input.assignedTo
+      ? await prisma.user.findUnique({
+          where: { id: input.assignedTo },
+          select: { name: true },
+        })
+      : null;
+    await recordProjectActivity({
+      ...feed,
+      action: "task.assign",
+      detail: assignee ? `Assigned to ${assignee.name}` : "Now unassigned",
+    });
+  }
+  if (detailsChanged) {
+    await recordProjectActivity({ ...feed, action: "task.update" });
+  }
+
   return toTask(task);
 }
 
@@ -232,11 +295,29 @@ export async function updateTaskStatus(id: string, status: TaskStatus): Promise<
     metadata: { from: existing.status, to: toPrismaTaskStatus(status) },
   });
 
+  if (existing.status !== task.status) {
+    await recordProjectActivity({
+      actor: access.user,
+      institutionId: access.project.institutionId,
+      projectId: access.project.id,
+      projectName: access.project.name,
+      action: "task.status_update",
+      targetType: "Task",
+      targetId: id,
+      targetTitle: task.title,
+      detail: `${toTaskStatus(existing.status)} → ${toTaskStatus(task.status)}`,
+    });
+  }
+
   return toTask(task);
 }
 
 export async function deleteTask(id: string): Promise<void> {
   const access = await requireTaskAccess(id, "task:delete");
+  const existing = await prisma.task.findUnique({
+    where: { id },
+    select: { title: true },
+  });
 
   await prisma.task.delete({ where: { id } });
   await recordAudit({
@@ -247,13 +328,14 @@ export async function deleteTask(id: string): Promise<void> {
     resourceId: id,
     metadata: { projectId: access.task.projectId },
   });
-}
-
-/** Guard for callers that want an explicit student check. */
-export async function assertCanCreateTask(projectId: string): Promise<void> {
-  const actor = await requirePermission("task:create");
-  if (actor.role === "STUDENT") {
-    throw new ForbiddenError();
-  }
-  await requireProjectAccess(projectId, "task:create");
+  await recordProjectActivity({
+    actor: access.user,
+    institutionId: access.project.institutionId,
+    projectId: access.project.id,
+    projectName: access.project.name,
+    action: "task.delete",
+    targetType: "Task",
+    targetId: id,
+    targetTitle: existing?.title ?? null,
+  });
 }

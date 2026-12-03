@@ -10,14 +10,15 @@ import {
 import { isInstitutionManager } from "@/lib/auth/permissions";
 import { toProject } from "@/lib/mappers";
 import { prisma } from "@/lib/prisma";
-import { ForbiddenError, NotFoundError } from "@/lib/utils/errors";
+import { ForbiddenError, NotFoundError, ValidationError } from "@/lib/utils/errors";
 import type {
   CreateProjectInput,
   ProjectMemberInput,
   UpdateProjectInput,
 } from "@/lib/validations";
-import type { Project } from "@/types/domain";
+import type { Member, Project, ProjectMemberRole } from "@/types/domain";
 
+import { recordProjectActivity } from "@/modules/activity-feed";
 import { recordAudit } from "@/modules/audit";
 
 const projectInclude = { members: true } as const;
@@ -60,14 +61,44 @@ export async function getProject(id: string): Promise<Project> {
   return toDomainProject(access.project);
 }
 
-function membershipRoleFor(
+/**
+ * Validate that `userId` may sit on a project and decide their project role.
+ *
+ * The institution role and the project role must agree:
+ * - OWNER/ADMIN administer projects from outside; they are never members.
+ * - FACULTY supervise. They are always stored as the FACULTY project role and
+ *   can never be project lead, so they cannot be handed work or counted in the
+ *   fairness split.
+ * - STUDENT does the work: MEMBER or PROJECT_LEAD, never a supervisor.
+ */
+async function resolveParticipant(
   userId: string,
-  leaderId: string | null | undefined,
-  institutionRole: string
-): "PROJECT_LEAD" | "FACULTY" | "MEMBER" {
-  if (leaderId && userId === leaderId) return "PROJECT_LEAD";
-  if (institutionRole === "FACULTY") return "FACULTY";
-  return "MEMBER";
+  actor: Member,
+  requestedRole?: ProjectMemberRole
+): Promise<{ id: string; name: string; role: ProjectMemberRole }> {
+  const member = await requireInstitutionMember(userId, actor);
+
+  if (member.role === "OWNER" || member.role === "ADMIN") {
+    throw new ForbiddenError("Institution administrators cannot be project members.");
+  }
+
+  if (member.role === "FACULTY") {
+    if (requestedRole === "PROJECT_LEAD") {
+      throw new ValidationError(
+        "Faculty supervise a project. Choose a student as the project lead."
+      );
+    }
+    return { id: member.id, name: member.name, role: "FACULTY" };
+  }
+
+  if (requestedRole === "FACULTY") {
+    throw new ValidationError("Only faculty can be project supervisors.");
+  }
+  return {
+    id: member.id,
+    name: member.name,
+    role: requestedRole === "PROJECT_LEAD" ? "PROJECT_LEAD" : "MEMBER",
+  };
 }
 
 export async function createProject(input: CreateProjectInput): Promise<Project> {
@@ -77,22 +108,19 @@ export async function createProject(input: CreateProjectInput): Promise<Project>
   }
 
   const leaderId = input.leaderId ?? null;
-  if (leaderId) await requireInstitutionMember(leaderId, actor);
 
   const uniqueMemberIds = Array.from(
     new Set([...(input.memberIds ?? []), ...(leaderId ? [leaderId] : [])])
   );
 
-  const memberRows: {
-    userId: string;
-    role: "PROJECT_LEAD" | "FACULTY" | "MEMBER";
-  }[] = [];
+  const memberRows: { userId: string; role: ProjectMemberRole }[] = [];
   for (const userId of uniqueMemberIds) {
-    const member = await requireInstitutionMember(userId, actor);
-    memberRows.push({
+    const member = await resolveParticipant(
       userId,
-      role: membershipRoleFor(userId, leaderId, member.role),
-    });
+      actor,
+      userId === leaderId ? "PROJECT_LEAD" : undefined
+    );
+    memberRows.push({ userId, role: member.role });
   }
 
   // Faculty creators have supervisor-level access even before a student leader
@@ -125,6 +153,16 @@ export async function createProject(input: CreateProjectInput): Promise<Project>
     resourceId: project.id,
     metadata: { name: project.name },
   });
+  await recordProjectActivity({
+    actor,
+    institutionId: actor.institutionId,
+    projectId: project.id,
+    projectName: project.name,
+    action: "project.create",
+    targetType: "Project",
+    targetId: project.id,
+    targetTitle: project.name,
+  });
 
   return toDomainProject(project);
 }
@@ -137,7 +175,25 @@ export async function updateProject(
   const { user, project } = access;
 
   if (input.leaderId) {
-    await requireInstitutionMember(input.leaderId, user);
+    await resolveParticipant(input.leaderId, user, "PROJECT_LEAD");
+  }
+
+  const changed: string[] = [];
+  if (input.name !== undefined && input.name !== project.name) changed.push("name");
+  if (input.description !== undefined && input.description !== project.description) {
+    changed.push("description");
+  }
+  if (
+    input.deadline !== undefined &&
+    new Date(input.deadline).getTime() !== project.deadline.getTime()
+  ) {
+    changed.push("deadline");
+  }
+  if (input.leaderId !== undefined && (input.leaderId ?? null) !== project.leaderId) {
+    changed.push("leader");
+  }
+  if (input.status !== undefined && input.status !== project.status) {
+    changed.push("status");
   }
 
   await prisma.$transaction(async (tx) => {
@@ -187,6 +243,20 @@ export async function updateProject(
     include: projectInclude,
   });
   if (!updated) throw new NotFoundError("Project not found.");
+
+  if (changed.length > 0) {
+    await recordProjectActivity({
+      actor: user,
+      institutionId: project.institutionId,
+      projectId: id,
+      projectName: updated.name,
+      action: "project.update",
+      targetType: "Project",
+      targetId: id,
+      targetTitle: updated.name,
+      detail: `Changed ${changed.join(", ")}`,
+    });
+  }
   return toDomainProject(updated);
 }
 
@@ -202,6 +272,18 @@ export async function deleteProject(id: string): Promise<void> {
     resourceId: id,
     metadata: { name: access.project.name },
   });
+  // The project row is gone, so the entry is kept with a null projectId and the
+  // snapshotted name; it still appears in the actor's own History.
+  await recordProjectActivity({
+    actor: access.user,
+    institutionId: access.project.institutionId,
+    projectId: null,
+    projectName: access.project.name,
+    action: "project.delete",
+    targetType: "Project",
+    targetId: id,
+    targetTitle: access.project.name,
+  });
 }
 
 /** Students cannot reach this function: `project:manage_members` is not granted. */
@@ -210,14 +292,10 @@ export async function addProjectMember(
   input: ProjectMemberInput
 ): Promise<Project> {
   const access = await requireProjectAccess(projectId, "project:manage_members");
-  const member = await requireInstitutionMember(input.memberId, access.user);
-
-  if (member.role === "OWNER" || member.role === "ADMIN") {
-    throw new ForbiddenError("Institution administrators cannot be project members.");
-  }
+  const member = await resolveParticipant(input.memberId, access.user, input.role);
 
   await prisma.$transaction(async (tx) => {
-    if (input.role === "PROJECT_LEAD") {
+    if (member.role === "PROJECT_LEAD") {
       await tx.projectMember.updateMany({
         where: {
           projectId,
@@ -230,15 +308,18 @@ export async function addProjectMember(
 
     await tx.projectMember.upsert({
       where: { projectId_userId: { projectId, userId: input.memberId } },
-      update: { role: input.role },
-      create: { projectId, userId: input.memberId, role: input.role },
+      update: { role: member.role },
+      create: { projectId, userId: input.memberId, role: member.role },
     });
 
-    if (input.role === "PROJECT_LEAD") {
+    if (member.role === "PROJECT_LEAD") {
       await tx.project.update({
         where: { id: projectId },
         data: { leaderId: input.memberId },
       });
+    } else if (access.project.leaderId === input.memberId) {
+      // Demoting the current leader must not leave `leaderId` pointing at them.
+      await tx.project.update({ where: { id: projectId }, data: { leaderId: null } });
     }
   });
 
@@ -248,7 +329,17 @@ export async function addProjectMember(
     action: "project.member_add",
     resourceType: "ProjectMember",
     resourceId: input.memberId,
-    metadata: { projectId, role: input.role },
+    metadata: { projectId, role: member.role },
+  });
+  await recordProjectActivity({
+    actor: access.user,
+    institutionId: access.project.institutionId,
+    projectId,
+    projectName: access.project.name,
+    action: "project.member_add",
+    targetType: "ProjectMember",
+    targetId: input.memberId,
+    targetTitle: member.name,
   });
 
   const project = await prisma.project.findUnique({
@@ -267,7 +358,7 @@ export async function removeProjectMember(
 
   const membership = await prisma.projectMember.findUnique({
     where: { projectId_userId: { projectId, userId: memberId } },
-    select: { id: true, role: true },
+    select: { id: true, role: true, user: { select: { name: true } } },
   });
   if (!membership) {
     throw new NotFoundError("Project member not found.");
@@ -276,6 +367,11 @@ export async function removeProjectMember(
   await prisma.$transaction(async (tx) => {
     await tx.projectMember.delete({
       where: { projectId_userId: { projectId, userId: memberId } },
+    });
+    // A removed member must not keep work in this project: otherwise their
+    // tasks stay assigned to someone who can no longer see or update them.
+    await tx.taskAssignment.deleteMany({
+      where: { userId: memberId, task: { projectId } },
     });
     if (access.project.leaderId === memberId) {
       await tx.project.update({ where: { id: projectId }, data: { leaderId: null } });
@@ -289,6 +385,16 @@ export async function removeProjectMember(
     resourceType: "ProjectMember",
     resourceId: memberId,
     metadata: { projectId, role: membership.role },
+  });
+  await recordProjectActivity({
+    actor: access.user,
+    institutionId: access.project.institutionId,
+    projectId,
+    projectName: access.project.name,
+    action: "project.member_remove",
+    targetType: "ProjectMember",
+    targetId: memberId,
+    targetTitle: membership.user.name,
   });
 
   const project = await prisma.project.findUnique({

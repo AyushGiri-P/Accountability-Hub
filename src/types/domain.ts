@@ -6,6 +6,11 @@
  * services, so components never depend on database enums directly.
  */
 
+import type {
+  ProjectActivityActionValue,
+  ProjectActivityTargetValue,
+} from "./enums";
+
 export type Institution = {
   id: string;
   name: string;
@@ -152,6 +157,21 @@ export type Invitation = {
 export type CreatedInvitation = {
   invitation: Invitation;
   token: string;
+};
+
+/** One line of the user-facing activity feed. See `ProjectActivity` in the schema. */
+export type ProjectActivityEntry = {
+  id: string;
+  actorId: string | null;
+  actorName: string;
+  action: ProjectActivityActionValue;
+  targetType: ProjectActivityTargetValue;
+  targetId: string | null;
+  targetTitle: string | null;
+  projectId: string | null;
+  projectName: string | null;
+  detail: string | null;
+  createdAt: string;
 };
 
 export type AuditLogEntry = {

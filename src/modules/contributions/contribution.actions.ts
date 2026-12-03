@@ -41,6 +41,7 @@ export async function createContributionAction(
 
     const contribution = await createContribution(input);
     revalidatePath("/dashboard");
+    revalidatePath("/history");
     revalidatePath("/contributions");
     revalidatePath("/analytics");
     revalidatePath(`/projects/${contribution.projectId}`);
@@ -64,6 +65,8 @@ export async function addEvidenceAction(
     });
     await addEvidence(id, input);
     revalidatePath("/contributions");
+    revalidatePath("/dashboard");
+    revalidatePath("/history");
     return { status: "success", message: "Evidence attached." };
   } catch (error) {
     return actionStateFromError(error);
@@ -80,9 +83,12 @@ export async function reviewContributionAction(
     const input = reviewContributionSchema.parse({
       reviewStatus: formData.get("reviewStatus"),
     });
-    await reviewContribution(id, input);
+    const reviewed = await reviewContribution(id, input);
     revalidatePath("/contributions");
     revalidatePath("/analytics");
+    revalidatePath("/dashboard");
+    revalidatePath("/history");
+    revalidatePath(`/projects/${reviewed.projectId}`);
     return {
       status: "success",
       message: `Contribution marked “${input.reviewStatus}”.`,

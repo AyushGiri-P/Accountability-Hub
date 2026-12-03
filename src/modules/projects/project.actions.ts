@@ -27,6 +27,7 @@ import {
 
 function revalidateProjects(): void {
   revalidatePath("/dashboard");
+  revalidatePath("/history");
   revalidatePath("/projects");
   revalidatePath("/analytics");
 }
@@ -37,7 +38,13 @@ export async function createProjectAction(
 ): Promise<ActionState> {
   try {
     await requirePermission("project:create");
-    const input = createProjectSchema.parse(formDataToObject(formData));
+    const object = formDataToObject(formData);
+    // A multi-select with exactly one choice is a plain string in FormData, which
+    // the array schema rejects. Always read `memberIds` as a list.
+    object.memberIds = formData
+      .getAll("memberIds")
+      .filter((value): value is string => typeof value === "string" && value !== "");
+    const input = createProjectSchema.parse(object);
     await createProject(input);
     revalidateProjects();
     return { status: "success", message: `Project “${input.name}” created.` };
@@ -55,6 +62,8 @@ export async function updateProjectAction(
     const { id } = idParamSchema.parse({ id: formData.get("id") });
     const object = formDataToObject(formData);
     delete object.id;
+    // An empty "Unassigned" option means "remove the leader", not "no change".
+    if (formData.get("leaderId") === "") object.leaderId = null;
     const input = updateProjectSchema.parse(object);
     await updateProject(id, input);
     revalidatePath(`/projects/${id}`);

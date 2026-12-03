@@ -46,6 +46,10 @@ export function TaskList({
   canUpdateOwnStatus,
   currentUserId,
 }: TaskListProps) {
+  // Names are looked up in `members` (everyone), but only students can be given
+  // work, so the edit form must not offer anyone else.
+  const assignableMembers = members.filter((member) => member.role === "STUDENT");
+
   if (tasks.length === 0) {
     return (
       <EmptyState
@@ -133,7 +137,7 @@ export function TaskList({
                           <TaskForm
                             action={updateTaskAction}
                             projects={projects}
-                            members={members}
+                            members={assignableMembers}
                             task={task}
                           />
                           <form action={deleteTaskAction} className="mt-3">
