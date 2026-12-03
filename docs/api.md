@@ -99,7 +99,7 @@ only an OWNER may create `ADMIN`. The institution always comes from the session.
 | GET    | `/api/projects/:id`        | –                                                                   | Project, 404 outside scope |
 | PATCH  | `/api/projects/:id`        | any of `{ name, description, deadline, leaderId, status }`          | Partial |
 | DELETE | `/api/projects/:id`        | –                                                                   | Cascades tasks/contributions |
-| POST   | `/api/projects/:id/members`| `{ memberId, role? }`                                               | `role` is `PROJECT_LEAD \| FACULTY \| MEMBER`, `201` |
+| POST   | `/api/projects/:id/members`| `{ memberId, role? }`                                               | `role` is `PROJECT_LEAD \| FACULTY \| MEMBER` and must match the person: students are `MEMBER`/`PROJECT_LEAD`, faculty are always `FACULTY`, OWNER/ADMIN cannot be members, `201` |
 | DELETE | `/api/projects/:id/members`| `?memberId=<uuid>`                                                  | Removes membership |
 
 `status` is `Active | Completed | Archived`.
@@ -129,6 +129,19 @@ only an OWNER may create `ADMIN`. The institution always comes from the session.
 
 `reviewStatus` is `Pending | Approved | Needs Changes`; `type` is
 `Link | File | Commit | Document`. Evidence URLs must be absolute URLs.
+
+### Activity feed and history
+
+| Method | Path                         | Query                          | Notes |
+| ------ | ---------------------------- | ------------------------------ | ----- |
+| GET    | `/api/history`               | `?scope=mine\|recent&limit=`   | `mine` (default): your own actions, `{ entries, hasMore }`. `recent`: newest events in projects you can access (default 3). `limit` is 1-200 |
+| GET    | `/api/projects/:id/activity` | –                              | Latest events in one project; `404` if you cannot access the project |
+
+Entries are written by the task, project and contribution services when
+something changes (`task.status_update`, `task.assign`, `contribution.review`,
+`project.member_add`, ...). They are separate from the admin-only audit log and
+are visible to anyone who can read the project. A deleted project keeps its
+entries with `projectId: null`; they remain in the actor's own history.
 
 ### Activities
 

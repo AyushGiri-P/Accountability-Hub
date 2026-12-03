@@ -55,6 +55,33 @@ export function formatRelativeDay(value: string | Date | null | undefined): stri
   return formatDate(date);
 }
 
+/**
+ * Short relative timestamp for feeds: "just now", "43 mins ago", "3 hours ago",
+ * "Yesterday", "5 days ago", then a calendar date after a week.
+ */
+export function formatTimeAgo(
+  value: string | Date | null | undefined,
+  now: Date = new Date()
+): string {
+  if (!value) return "";
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+
+  const seconds = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 1000));
+  if (seconds < 60) return "just now";
+
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} ${minutes === 1 ? "min" : "mins"} ago`;
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+
+  const days = Math.floor(hours / 24);
+  if (days === 1) return "Yesterday";
+  if (days < 7) return `${days} days ago`;
+  return formatDate(date);
+}
+
 /** ISO date (yyyy-mm-dd) for HTML date inputs. */
 export function toDateInputValue(value: string | Date | null | undefined): string {
   if (!value) return "";

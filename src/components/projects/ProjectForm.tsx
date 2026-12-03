@@ -26,6 +26,9 @@ export function ProjectForm({
   );
   const errorFor = (name: string) => state.fields?.[name]?.[0];
 
+  // Faculty supervise projects; only students can be the project lead.
+  const leaderOptions = members.filter((member) => member.role === "STUDENT");
+
   return (
     <form action={formAction} className="space-y-4">
       {project ? <input type="hidden" name="id" value={project.id} /> : null}
@@ -61,7 +64,7 @@ export function ProjectForm({
       <Field label="Project leader" error={errorFor("leaderId")}>
         <Select name="leaderId" defaultValue={project?.leaderId ?? ""}>
           <option value="">Unassigned</option>
-          {members.map((member) => (
+          {leaderOptions.map((member) => (
             <option key={member.id} value={member.id}>
               {member.name}
             </option>

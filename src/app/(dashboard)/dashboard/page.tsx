@@ -6,10 +6,12 @@ import {
   Commitments,
   DashboardStats,
   FairnessMonitor,
+  RecentActivity,
   WeeklyProgress,
 } from "@/components/dashboard";
 import { LoadingPanel, PageHeader } from "@/components/shared";
 import { requireUser } from "@/lib/auth";
+import { listRecentActivity } from "@/modules/activity-feed";
 import {
   getDashboardAnalyticsForCurrentUser,
   getFairnessReportsForCurrentUser,
@@ -34,11 +36,12 @@ export default function DashboardPage() {
 
 async function DashboardContent() {
   await connection();
-  await requireUser();
+  const user = await requireUser();
 
-  const [analytics, reports] = await Promise.all([
+  const [analytics, reports, recentActivity] = await Promise.all([
     getDashboardAnalyticsForCurrentUser(),
     getFairnessReportsForCurrentUser(),
+    listRecentActivity(3),
   ]);
 
   return (
@@ -49,6 +52,8 @@ async function DashboardContent() {
         <Commitments analytics={analytics} />
         <WeeklyProgress data={analytics.weeklyProgress} />
       </div>
+
+      <RecentActivity entries={recentActivity} viewerId={user.id} />
 
       <FairnessMonitor reports={reports} />
     </>

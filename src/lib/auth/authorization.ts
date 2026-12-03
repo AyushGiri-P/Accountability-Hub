@@ -338,10 +338,10 @@ export async function requireAssignableStudent(
 export async function requireInstitutionMember(
   userId: string,
   actor: Member
-): Promise<{ id: string; role: string }> {
+): Promise<{ id: string; name: string; role: string }> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, role: true, isActive: true, institutionId: true },
+    select: { id: true, name: true, role: true, isActive: true, institutionId: true },
   });
   if (!user || user.institutionId !== actor.institutionId) {
     throw new NotFoundError("The selected user was not found.");
@@ -349,7 +349,7 @@ export async function requireInstitutionMember(
   if (!user.isActive) {
     throw new ValidationError("The selected user is deactivated.");
   }
-  return { id: user.id, role: user.role };
+  return { id: user.id, name: user.name, role: user.role };
 }
 
 export type AnalyticsScope = "institution" | "project" | "own";

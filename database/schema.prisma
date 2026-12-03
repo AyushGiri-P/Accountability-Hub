@@ -32,6 +32,7 @@ model Institution {
   activities  ActivityRecord[]
   invitations Invitation[]
   auditLogs   AuditLog[]
+  feedEntries ProjectActivity[]
 
   @@index([name])
 }
@@ -60,6 +61,7 @@ model User {
   connectedAccounts     ConnectedAccount[]
   invitationsCreated    Invitation[]       @relation("InvitationCreator")
   auditLogs             AuditLog[]
+  feedEntries           ProjectActivity[]
 
   @@index([institutionId])
   @@index([role])
@@ -86,6 +88,7 @@ model Project {
   members       ProjectMember[]
   tasks         Task[]
   contributions Contribution[]
+  feedEntries   ProjectActivity[]
 
   @@index([institutionId])
   @@index([leaderId])
@@ -255,6 +258,39 @@ model Invitation {
   @@index([institutionId])
   @@index([email])
   @@index([expiresAt])
+}
+
+// Human-readable activity feed ("Rahul updated task progress for Project Atlas").
+//
+// Unlike AuditLog (an admin-only security trail), these rows are shown to the
+// people who work in a project: on the dashboard, on the project page and in
+// each user's own History. The actor and project names are snapshotted so an
+// entry still reads correctly after a rename, a user deletion or a project
+// deletion (projectId / actorId are then set to NULL by the database).
+model ProjectActivity {
+  id            String   @id @default(uuid())
+  institutionId String?
+  projectId     String?
+  actorId       String?
+  actorName     String
+  // Dotted event name, e.g. task.status_update. See src/lib/activity-feed.ts.
+  action        String
+  // Task | Contribution | Project | ProjectMember
+  targetType    String
+  targetId      String?
+  targetTitle   String?
+  projectName   String?
+  // Short extra context such as "To Do → In Progress".
+  detail        String?
+  createdAt     DateTime @default(now())
+
+  institution Institution? @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+  project     Project?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  actor       User?        @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([institutionId, createdAt])
 }
 
 // Append-only record of sensitive authorization-related operations.

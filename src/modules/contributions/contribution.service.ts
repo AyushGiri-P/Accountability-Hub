@@ -23,6 +23,7 @@ import type {
 } from "@/lib/validations";
 import type { Contribution, ReviewStatus, WorkEvidence } from "@/types/domain";
 
+import { recordProjectActivity } from "@/modules/activity-feed";
 import { recordAudit } from "@/modules/audit";
 
 const contributionInclude = { evidence: true } as const;
@@ -39,6 +40,8 @@ async function loadContributionWithProject(id: string) {
     include: {
       evidence: true,
       project: { include: { members: true } },
+      task: { select: { title: true } },
+      member: { select: { name: true } },
     },
   });
   if (!contribution) {
@@ -144,17 +147,35 @@ export async function createContribution(
 ): Promise<Contribution> {
   const actor = await requirePermission("contribution:create");
 
+  // Contributions record work done by the people the work was assigned to.
+  // Faculty and administrators review work; they never submit it.
+  if (actor.role !== "STUDENT") {
+    throw new ForbiddenError(
+      "Only students submit contributions. Faculty and administrators review them."
+    );
+  }
+
   const task = await prisma.task.findUnique({
     where: { id: input.taskId },
-    select: { id: true, projectId: true },
+    select: {
+      id: true,
+      title: true,
+      projectId: true,
+      assignments: { select: { userId: true } },
+    },
   });
   if (!task) {
     throw new NotFoundError("The linked task was not found.");
   }
 
-  // Validates institution boundary + project membership for students and
-  // faculty management scope.
-  await requireProjectAccess(task.projectId, "contribution:create");
+  // Validates institution boundary + project membership.
+  const access = await requireProjectAccess(task.projectId, "contribution:create");
+
+  // Only the assignee can claim a task's work. Fairness only counts approved
+  // contributions from the assignee, so anything else would be dead data.
+  if (!task.assignments.some((assignment) => assignment.userId === actor.id)) {
+    throw new ForbiddenError("You can only submit contributions for tasks assigned to you.");
+  }
 
   const contribution = await prisma.contribution.create({
     data: {
@@ -183,6 +204,16 @@ export async function createContribution(
     resourceId: contribution.id,
     metadata: { taskId: task.id, projectId: task.projectId },
   });
+  await recordProjectActivity({
+    actor,
+    institutionId: actor.institutionId,
+    projectId: task.projectId,
+    projectName: access.project.name,
+    action: "contribution.create",
+    targetType: "Contribution",
+    targetId: contribution.id,
+    targetTitle: task.title,
+  });
 
   return toContribution(contribution);
 }
@@ -197,7 +228,7 @@ export async function reviewContribution(
 ): Promise<Contribution> {
   const actor = await requirePermission("contribution:review");
   const existing = await loadContributionWithProject(id);
-  await requireProjectAccess(existing.projectId, "contribution:review");
+  const access = await requireProjectAccess(existing.projectId, "contribution:review");
 
   if (existing.memberId === actor.id) {
     throw new ForbiddenError("You cannot review your own contribution.");
@@ -221,6 +252,17 @@ export async function reviewContribution(
     resourceType: "Contribution",
     resourceId: id,
     metadata: { reviewStatus: input.reviewStatus, authorId: existing.memberId },
+  });
+  await recordProjectActivity({
+    actor,
+    institutionId: actor.institutionId,
+    projectId: existing.projectId,
+    projectName: access.project.name,
+    action: "contribution.review",
+    targetType: "Contribution",
+    targetId: id,
+    targetTitle: existing.task.title,
+    detail: `${existing.member.name}’s contribution marked ${input.reviewStatus}`,
   });
 
   return toContribution(contribution);
@@ -267,6 +309,16 @@ export async function addEvidence(
     resourceId: evidence.id,
     metadata: { contributionId },
   });
+  await recordProjectActivity({
+    actor,
+    institutionId: actor.institutionId,
+    projectId: contribution.projectId,
+    projectName: contribution.project.name,
+    action: "contribution.evidence_add",
+    targetType: "Contribution",
+    targetId: contributionId,
+    targetTitle: contribution.task.title,
+  });
 
   return toWorkEvidence(evidence);
 }
@@ -299,5 +351,15 @@ export async function deleteContribution(id: string): Promise<void> {
     resourceType: "Contribution",
     resourceId: id,
     metadata: { authorId: contribution.memberId },
+  });
+  await recordProjectActivity({
+    actor,
+    institutionId: actor.institutionId,
+    projectId: contribution.projectId,
+    projectName: contribution.project.name,
+    action: "contribution.delete",
+    targetType: "Contribution",
+    targetId: id,
+    targetTitle: contribution.task.title,
   });
 }

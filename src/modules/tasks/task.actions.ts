@@ -26,6 +26,7 @@ import {
 
 function revalidateTasks(projectId?: string): void {
   revalidatePath("/dashboard");
+  revalidatePath("/history");
   revalidatePath("/tasks");
   revalidatePath("/analytics");
   if (projectId) revalidatePath(`/projects/${projectId}`);
@@ -61,6 +62,11 @@ export async function updateTaskAction(
     const object = formDataToObject(formData);
     delete object.id;
     delete object.projectId;
+    // `formDataToObject` drops empty values, which would make "Unassigned" and
+    // a cleared due date silently do nothing. A submitted-but-empty field means
+    // "clear it".
+    if (formData.get("assignedTo") === "") object.assignedTo = null;
+    if (formData.get("dueDate") === "") object.dueDate = null;
     const input = updateTaskSchema.parse(object);
     const task = await updateTask(id, input);
     revalidateTasks(task.projectId);
@@ -105,4 +111,6 @@ export async function deleteTaskAction(formData: FormData): Promise<void> {
   const { id } = idParamSchema.parse({ id: formData.get("id") });
   await deleteTask(id);
   revalidateTasks();
+  // The deleted task's project is not known here; refresh every project page.
+  revalidatePath("/projects/[id]", "page");
 }

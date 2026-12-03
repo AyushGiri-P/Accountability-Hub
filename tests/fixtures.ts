@@ -15,6 +15,7 @@ export function loginAs(userId: string | null): void {
 export async function resetDatabase(): Promise<void> {
   await prisma.$transaction([
     prisma.auditLog.deleteMany(),
+    prisma.projectActivity.deleteMany(),
     prisma.invitation.deleteMany(),
     prisma.workEvidence.deleteMany(),
     prisma.contribution.deleteMany(),

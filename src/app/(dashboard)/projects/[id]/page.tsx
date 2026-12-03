@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { CalendarClock, Users } from "lucide-react";
 
+import { ActivityFeed } from "@/components/activity";
 import { ContributionForm, ContributionList } from "@/components/contributions";
 import { MemberManager, ProjectForm } from "@/components/projects";
 import { TaskForm, TaskList } from "@/components/tasks";
@@ -13,13 +14,14 @@ import {
   PageHeader,
   SubmitButton,
 } from "@/components/shared";
-import { Badge, Card } from "@/components/ui";
+import { Badge, Card, CardDescription, CardTitle } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { requireProjectAccess } from "@/lib/auth/authorization";
 import { hasPermission } from "@/lib/auth/permissions";
 import { toProject } from "@/lib/mappers";
 import { AppError } from "@/lib/utils/errors";
 import { formatDate } from "@/lib/utils/dates";
+import { listProjectActivity } from "@/modules/activity-feed";
 import {
   addProjectMemberAction,
   deleteProjectAction,
@@ -71,10 +73,11 @@ async function ProjectDetailContent({
   );
   const project = toProject(access.project);
 
-  const [members, tasks, contributions] = await Promise.all([
+  const [members, tasks, contributions, activity] = await Promise.all([
     listStudents(),
     listTasks({ projectId: project.id }),
     listContributions({ projectId: project.id }),
+    listProjectActivity(project.id, 10),
   ]);
 
   const isManager = user.role === "OWNER" || user.role === "ADMIN";
@@ -95,9 +98,13 @@ async function ProjectDetailContent({
 
   const leader = members.find((member) => member.id === project.leaderId);
   const assignableMembers = members.filter((member) => member.role === "STUDENT");
-  const leaderCandidates = members.filter(
-    (member) => member.role === "STUDENT" || member.role === "FACULTY"
-  );
+  // Faculty supervise; only students lead and are given work.
+  const leaderCandidates = assignableMembers;
+
+  // Only students submit work, and only for tasks assigned to them.
+  const submittableTasks = tasks.filter((task) => task.assignedTo === user.id);
+  const canSubmitContribution =
+    user.role === "STUDENT" && submittableTasks.length > 0;
 
   return (
     <div className="space-y-6">
@@ -206,6 +213,19 @@ async function ProjectDetailContent({
         </Card>
       </div>
 
+      <Card>
+        <CardTitle>Activity</CardTitle>
+        <CardDescription>The latest changes in this project.</CardDescription>
+        <div className="mt-4">
+          <ActivityFeed
+            entries={activity}
+            viewerId={user.id}
+            showProjectLink={false}
+            emptyMessage="No activity in this project yet."
+          />
+        </div>
+      </Card>
+
       {canCreateTask ? (
         <ExpandableForm
           title="Tasks"
@@ -230,19 +250,21 @@ async function ProjectDetailContent({
         currentUserId={user.id}
       />
 
-      <ExpandableForm
-        title="Contributions"
-        description="Submit the work and attach evidence for review."
-        triggerLabel="New contribution"
-      >
-        <ContributionForm
-          action={createContributionAction}
-          tasks={tasks}
-          projects={[project]}
-          defaultMemberId={user.id}
-          currentUserName={user.name}
-        />
-      </ExpandableForm>
+      {canSubmitContribution ? (
+        <ExpandableForm
+          title="Contributions"
+          description="Submit the work and attach evidence for review."
+          triggerLabel="New contribution"
+        >
+          <ContributionForm
+            action={createContributionAction}
+            tasks={submittableTasks}
+            projects={[project]}
+            defaultMemberId={user.id}
+            currentUserName={user.name}
+          />
+        </ExpandableForm>
+      ) : null}
 
       <ContributionList
         contributions={contributions}

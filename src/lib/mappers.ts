@@ -6,6 +6,7 @@ import type {
   Institution as PrismaInstitution,
   Invitation as PrismaInvitation,
   Project as PrismaProject,
+  ProjectActivity as PrismaProjectActivity,
   ProjectMember as PrismaProjectMember,
   Task as PrismaTask,
   TaskAssignment as PrismaTaskAssignment,
@@ -27,6 +28,7 @@ import type {
   InvitableRole,
   Member,
   Project,
+  ProjectActivityEntry,
   ProjectMemberRole,
   ProjectStatus,
   ReviewStatus,
@@ -38,6 +40,8 @@ import type {
 import type {
   EvidenceTypeValue,
   InstitutionRoleValue,
+  ProjectActivityActionValue,
+  ProjectActivityTargetValue,
   ProjectMemberRoleValue,
   ProjectStatusValue,
   ProviderValue,
@@ -297,6 +301,33 @@ export function toInvitation(record: PrismaInvitation): Invitation {
     expiresAt: record.expiresAt.toISOString(),
     usedAt: record.usedAt ? record.usedAt.toISOString() : null,
     createdById: record.createdById,
+    createdAt: record.createdAt.toISOString(),
+  };
+}
+
+export type ProjectActivityWithNames = PrismaProjectActivity & {
+  actor?: { name: string } | null;
+  project?: { name: string } | null;
+};
+
+/**
+ * Prefers the live actor/project name so renames show up, and falls back to the
+ * snapshot stored on the row once the user or project no longer exists.
+ */
+export function toProjectActivityEntry(
+  record: ProjectActivityWithNames
+): ProjectActivityEntry {
+  return {
+    id: record.id,
+    actorId: record.actorId,
+    actorName: record.actor?.name ?? record.actorName,
+    action: record.action as ProjectActivityActionValue,
+    targetType: record.targetType as ProjectActivityTargetValue,
+    targetId: record.targetId,
+    targetTitle: record.targetTitle,
+    projectId: record.projectId,
+    projectName: record.project?.name ?? record.projectName,
+    detail: record.detail,
     createdAt: record.createdAt.toISOString(),
   };
 }

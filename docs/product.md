@@ -34,7 +34,8 @@ seeded/demo dataset: an empty database renders empty states, not fake rows.
 | ------------------ | -------------------------------------------------------------------------- |
 | `/login`           | Sign in                                                                    |
 | `/register`        | Create an account, optionally naming an institution                        |
-| `/dashboard`       | Stat cards, open commitments, weekly progress, fairness monitor            |
+| `/dashboard`       | Stat cards, open commitments, weekly progress, 3 newest activity entries, fairness monitor |
+| `/history`         | Your own activity across every project, newest first                       |
 | `/projects`        | All visible projects, create-project form                                  |
 | `/projects/:id`    | Project detail: members, tasks, contributions, review controls             |
 | `/tasks`           | Task list across projects, create-task form, inline status control         |
@@ -72,6 +73,21 @@ selects) are Client Components.
   timestamp recorded.
 - Fairness counts **approved** contribution effort, which is why review is part
   of the loop rather than a cosmetic flag.
+
+### Activity feed and history
+
+Every task, project and contribution change writes a `ProjectActivity` row such
+as "Rahul updated task progress for Project Atlas". The dashboard shows the
+three newest events from projects you can access, each project page shows its
+own recent events, and `/history` lists everything *you* did. Entries survive
+the deletion of a project or user (names are snapshotted).
+
+### Who can do what with work
+
+- Only **students** are assigned tasks or submit contributions. Faculty
+  supervise and review; OWNER/ADMIN administer and are never project members.
+- A student can only submit a contribution for a task assigned to them.
+- Fairness is calculated over the project's students only.
 
 ### Fairness
 

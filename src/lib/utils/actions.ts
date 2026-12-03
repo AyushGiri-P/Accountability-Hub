@@ -25,7 +25,7 @@ export function actionStateFromError(error: unknown): ActionState {
   console.error("[action] unhandled error:", error);
   return {
     status: "error",
-    message: "Something went wrong. Please try again.",
+    message: "Invalid credentials or an unexpected error occurred. Please try again.",
   };
 }
 

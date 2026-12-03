@@ -7,6 +7,7 @@ import {
   ChartNoAxesCombined,
   CheckSquare,
   FolderKanban,
+  History,
   LayoutDashboard,
   Target,
   Users,
@@ -21,6 +22,7 @@ const navigation = [
   { name: "Contributions", href: "/contributions", icon: BookOpen },
   { name: "Students", href: "/students", icon: Users },
   { name: "Analytics", href: "/analytics", icon: ChartNoAxesCombined },
+  { name: "History", href: "/history", icon: History },
 ];
 
 export function Sidebar() {

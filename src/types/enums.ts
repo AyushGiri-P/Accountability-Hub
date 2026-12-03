@@ -60,3 +60,33 @@ export type EvidenceTypeValue = (typeof EVIDENCE_TYPES)[number];
 
 export const PROVIDERS = ["GitHub", "GoogleDrive", "Figma", "Manual"] as const;
 export type ProviderValue = (typeof PROVIDERS)[number];
+
+/**
+ * Events shown in the activity feed (stored on `ProjectActivity.action`).
+ * The wording for each event lives in `src/lib/activity-feed.ts`.
+ */
+export const PROJECT_ACTIVITY_ACTIONS = [
+  "project.create",
+  "project.update",
+  "project.delete",
+  "project.member_add",
+  "project.member_remove",
+  "task.create",
+  "task.update",
+  "task.assign",
+  "task.status_update",
+  "task.delete",
+  "contribution.create",
+  "contribution.review",
+  "contribution.evidence_add",
+  "contribution.delete",
+] as const;
+export type ProjectActivityActionValue = (typeof PROJECT_ACTIVITY_ACTIONS)[number];
+
+export const PROJECT_ACTIVITY_TARGETS = [
+  "Project",
+  "ProjectMember",
+  "Task",
+  "Contribution",
+] as const;
+export type ProjectActivityTargetValue = (typeof PROJECT_ACTIVITY_TARGETS)[number];

@@ -9,6 +9,7 @@ const PROTECTED_PREFIXES = [
   "/contributions",
   "/students",
   "/analytics",
+  "/history",
 ];
 
 const AUTH_PATHS = new Set(["/login", "/register"]);
@@ -57,5 +58,6 @@ export const config = {
     "/contributions/:path*",
     "/students/:path*",
     "/analytics/:path*",
+    "/history/:path*",
   ],
 };
