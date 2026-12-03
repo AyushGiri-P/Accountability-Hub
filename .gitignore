@@ -30,8 +30,15 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files (keep the example committed)
 .env*
+!.env.example
+
+# local SQLite database (schema and migrations are committed)
+/database/app.db
+/database/app.db-journal
+/database/app.db-wal
+/database/app.db-shm
 
 # vercel
 .vercel
@@ -39,3 +46,5 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+opencode.json
